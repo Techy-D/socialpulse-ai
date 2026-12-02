@@ -1,0 +1,579 @@
+# SocialPulse AI – Development & Troubleshooting Guide
+
+This guide contains the essential commands, VS Code settings, Git procedures, and troubleshooting steps required while developing the SocialPulse AI project.
+
+**Environment**
+- Operating System: Windows
+- Code Editor: Visual Studio Code
+- Terminal: Command Prompt (CMD)
+- Backend: Python + FastAPI
+- Virtual Environment: `backend\.venv`
+- Git Branch: `mugdha/project-structure`
+
+---
+
+## 1. Opening the Project
+
+1. Open Visual Studio Code.
+2. Select **File → Open Folder**.
+3. Open the `socialpulse-ai` project folder.
+4. Open the terminal using:
+
+   `Ctrl + `` ` (backtick)
+
+5. Make sure the terminal is in the project root:
+
+   `E:\final year project\socialpulse-ai`
+
+**Important:** Run the project commands from the root folder unless a step specifically says otherwise.
+
+---
+
+## 2. Activating the Python Virtual Environment
+
+Every time you open a new terminal, activate the virtual environment.
+
+```cmd
+"e:\final year project\socialpulse-ai\backend\.venv\Scripts\activate.bat"
+```
+
+After activation, the terminal should show:
+
+```text
+(.venv) E:\final year project\socialpulse-ai>
+```
+
+If `(.venv)` is not visible, the environment may not be activated.
+
+### If activation does not work
+
+Check whether this file exists:
+
+```text
+backend\.venv\Scripts\activate.bat
+```
+
+If the virtual environment does not exist, create it from the project root:
+
+```cmd
+python -m venv backend\.venv
+```
+
+Then activate it and install dependencies:
+
+```cmd
+pip install -r backend\requirements-dev.txt
+```
+
+---
+
+## 3. Important VS Code Shortcuts
+
+| Shortcut | Purpose |
+|---|---|
+| `Ctrl + Shift + P` | Open Command Palette |
+| `Ctrl + `` ` | Open or close terminal |
+| `Ctrl + S` | Save current file |
+| `Ctrl + Shift + E` | Open Explorer |
+| `Ctrl + Shift + G` | Open Source Control |
+| `Ctrl + P` | Search and open files |
+| `Ctrl + /` | Comment or uncomment lines |
+
+### Useful Command Palette commands
+
+Press `Ctrl + Shift + P` and search for:
+
+**Python: Select Interpreter**
+- Select the Python interpreter used by the project.
+- If it is not listed, choose Enter interpreter path.
+- Select:
+
+```text
+E:\final year project\socialpulse-ai\backend\.venv\Scripts\python.exe
+```
+
+**Pylance: Restart Language Server**
+- Use when Pylance displays incorrect import warnings.
+- Restart the language server after changing Python paths or interpreter settings.
+
+**Developer: Reload Window**
+- Reloads the VS Code window if settings or extensions are not responding correctly.
+
+---
+
+## 4. Python Import Configuration
+
+The backend application is inside the `backend` directory.
+
+VS Code needs to know where the Python packages are located.
+
+The project contains:
+
+```text
+.vscode/
+    settings.json
+```
+
+The `settings.json` file should contain:
+
+```json
+{
+    "python.analysis.extraPaths": [
+        "./backend"
+    ]
+}
+```
+
+This helps Pylance resolve imports such as:
+
+```python
+from app.main import app
+```
+
+If the import warning appears:
+
+1. Press `Ctrl + Shift + P`.
+2. Select **Python: Select Interpreter**.
+3. Choose the project's virtual environment.
+4. Press `Ctrl + Shift + P` again.
+5. Select **Pylance: Restart Language Server**.
+
+**Note:** A Pylance warning does not always mean the Python code itself is broken. Test the actual script to verify runtime imports.
+
+---
+
+## 5. Running the OpenAPI Export Script
+
+The project contains:
+
+```text
+scripts/export_openapi.py
+```
+
+This script generates the OpenAPI specification from the FastAPI application.
+
+Run it from the project root:
+
+```cmd
+python scripts/export_openapi.py
+```
+
+Expected output:
+
+```text
+wrote shared/openapi.json
+```
+
+The generated file is:
+
+```text
+shared/openapi.json
+```
+
+If the script reports `ModuleNotFoundError: No module named 'app'`:
+- Check that the `backend/app` directory exists.
+- Check that the script adds `backend` to Python's import path.
+- Run the script from the project root.
+
+---
+
+## 6. Running Ruff (Code Quality Checks)
+
+Ruff checks Python code for linting and formatting issues.
+
+### Check the entire project
+
+```cmd
+ruff check .
+```
+
+Expected result:
+
+```text
+All checks passed!
+```
+
+### Automatically fix fixable linting errors
+
+```cmd
+ruff check . --fix
+```
+
+### Check and format Python files
+
+```cmd
+ruff format .
+```
+
+### If Ruff reports import-order errors
+
+For example:
+
+```text
+I001 Import block is un-sorted or un-formatted
+```
+
+Run:
+
+```cmd
+ruff check . --fix
+```
+
+Then check again:
+
+```cmd
+ruff check .
+```
+
+---
+
+## 7. Running Pytest (Testing)
+
+The root-level `pytest.ini` configures the test directory and Python import path.
+
+Run tests from the project root:
+
+```cmd
+python -m pytest
+```
+
+Expected output:
+
+```text
+collected 1 item
+
+backend\tests\test_health.py . [100%]
+
+1 passed
+```
+
+### If you get:
+
+```text
+ModuleNotFoundError: No module named 'app'
+```
+
+Check that `pytest.ini` contains:
+
+```ini
+[pytest]
+pythonpath = backend
+testpaths = backend/tests
+```
+
+Also ensure that the terminal is in the project root and that the correct virtual environment is activated.
+
+### If you see a deprecation warning
+
+For example:
+
+```text
+StarletteDeprecationWarning:
+Using httpx with starlette.testclient is deprecated
+```
+
+This is a warning, not necessarily a test failure.
+
+If the test summary says `1 passed`, the test itself passed. Investigate dependency compatibility separately before changing package versions.
+
+---
+
+## 8. Pre-commit Hooks
+
+Pre-commit automatically checks files before allowing a Git commit.
+
+The current hooks include:
+
+- Ruff – linting
+- Ruff Format – formatting
+- Check for added large files
+- Detect private key
+- End-of-file fixer
+
+### Run all hooks manually
+
+```cmd
+pre-commit run --all-files
+```
+
+### If a hook modifies files
+
+You might see:
+
+```text
+ruff-format................................Failed
+files were modified by this hook
+```
+
+Or:
+
+```text
+fix end of files................................Failed
+files were modified by this hook
+```
+
+This does not necessarily mean the code is incorrect. The hook may have automatically corrected the files.
+
+Follow these steps:
+
+**Step 1: Stage the corrections**
+
+```cmd
+git add -A
+```
+
+**Step 2: Run hooks again**
+
+```cmd
+pre-commit run --all-files
+```
+
+**Step 3: If files are modified again**
+
+Repeat:
+
+```cmd
+git add -A
+pre-commit run --all-files
+```
+
+Continue until all hooks pass.
+
+**Important:** If pre-commit reports a stash conflict or rollback, inspect `git status` and rerun the hooks after staging all current changes.
+
+---
+
+## 9. Git Workflow – Saving and Uploading Changes
+
+The project branch is:
+
+```text
+mugdha/project-structure
+```
+
+The remote repository is:
+
+```text
+origin
+```
+
+### Step 1: Check current branch and changes
+
+```cmd
+git status
+```
+
+### Step 2: Stage all changes
+
+```cmd
+git add -A
+```
+
+### Step 3: Check pre-commit hooks
+
+```cmd
+pre-commit run --all-files
+```
+
+If hooks modify files, stage the changes and rerun the hooks until they pass.
+
+### Step 4: Commit changes
+
+```cmd
+git commit -m "your commit message"
+```
+
+Example:
+
+```cmd
+git commit -m "chore: fix linting and test configuration"
+```
+
+### Step 5: Push changes to GitHub
+
+For the first push when upstream tracking is not configured:
+
+```cmd
+git push -u origin mugdha/project-structure
+```
+
+For subsequent pushes:
+
+```cmd
+git push
+```
+
+### Step 6: Verify
+
+```cmd
+git status
+```
+
+Expected result:
+
+```text
+Your branch is up to date with 'origin/mugdha/project-structure'.
+
+nothing to commit, working tree clean
+```
+
+---
+
+## 10. Common Git Problems and Solutions
+
+### Problem 1: Push rejected – fetch first
+
+Error:
+
+```text
+! [rejected] mugdha/project-structure -> mugdha/project-structure (fetch first)
+```
+
+This means the remote branch contains commits that your local branch does not have.
+
+If you have committed your local changes, run:
+
+```cmd
+git pull --rebase origin mugdha/project-structure
+```
+
+Then:
+
+```cmd
+git push
+```
+
+If a merge conflict occurs:
+1. Open the files marked as conflicted.
+2. Resolve the conflict without losing either side's required changes.
+3. Stage the resolved files:
+
+```cmd
+git add -A
+```
+
+4. Continue the rebase:
+
+```cmd
+git rebase --continue
+```
+
+5. When the rebase finishes:
+
+```cmd
+git push
+```
+
+Do not use `git push --force` as a routine solution.
+
+### Problem 2: Everything up-to-date
+
+Output:
+
+```text
+Everything up-to-date
+```
+
+This means Git has no new local commits to push.
+
+Check:
+
+```cmd
+git status
+git log -1 --oneline
+```
+
+If your files are modified but not committed, complete the staging and commit process first.
+
+### Problem 3: Nothing to commit
+
+Output:
+
+```text
+nothing to commit, working tree clean
+```
+
+This means there are no uncommitted changes in your working tree.
+
+### Problem 4: Commit failed because of pre-commit
+
+Run:
+
+```cmd
+git status
+git add -A
+pre-commit run --all-files
+```
+
+Stage any automatic corrections and repeat the hooks until they pass. Then commit again.
+
+---
+
+## 11. Recommended Routine Before Every Push
+
+Use this sequence whenever you finish a development task:
+
+```cmd
+ruff check .
+```
+
+```cmd
+python -m pytest
+```
+
+```cmd
+python scripts/export_openapi.py
+```
+
+```cmd
+pre-commit run --all-files
+```
+
+If hooks modify files:
+
+```cmd
+git add -A
+```
+
+Run the hooks again:
+
+```cmd
+pre-commit run --all-files
+```
+
+Then:
+
+```cmd
+git add -A
+```
+
+```cmd
+git commit -m "describe your changes"
+```
+
+```cmd
+git push
+```
+
+Finally:
+
+```cmd
+git status
+```
+
+---
+
+## 12. Important Reminders
+
+1. Always activate the virtual environment before running Python commands.
+2. Run commands from the project root unless instructed otherwise.
+3. Use CMD commands, not Bash-specific commands such as `touch` or `mkdir -p`.
+4. Never commit the `.venv` directory.
+5. Never upload `.env` files containing actual API keys, passwords, or secrets.
+6. Keep `.env.example` for documenting required environment variables, using placeholder values.
+7. Do not delete files just because a linter or hook reports an issue.
+8. Read the complete error message before changing code or dependencies.
+9. Run tests and lint checks before committing.
+10. Push to `mugdha/project-structure`, not directly to `main`, unless the development workflow changes.
+
+**Golden rule:** If a command fails, do not randomly change files. Read the error, identify the cause, fix it, rerun the relevant check, and only then commit and push.
