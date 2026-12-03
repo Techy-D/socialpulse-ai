@@ -13,7 +13,7 @@ def get_supabase_client() -> Client:
 
     if not supabase_url or not supabase_key:
         raise RuntimeError(
-            "Supabase credentials are missing. " "Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY."
+            "Supabase credentials are missing. Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY."
         )
 
     return create_client(supabase_url, supabase_key)
