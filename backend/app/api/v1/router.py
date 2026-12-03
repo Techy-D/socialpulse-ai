@@ -1,3 +1,5 @@
+from typing import Annotated
+
 from fastapi import APIRouter, Depends
 
 from app.core.auth import get_current_user
@@ -11,7 +13,9 @@ def health():
 
 
 @api_router.get("/protected", tags=["authentication"])
-async def protected(current_user: dict = Depends(get_current_user)):
+async def protected(
+    current_user: Annotated[dict, Depends(get_current_user)],
+):
     return {
         "message": "Authentication successful!",
         "user_id": current_user["id"],
