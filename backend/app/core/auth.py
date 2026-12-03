@@ -72,9 +72,10 @@ async def require_workspace(
         "apikey": settings.supabase_service_role_key,
         "Authorization": f"Bearer {settings.supabase_service_role_key}",
     }
+
     try:
         async with httpx.AsyncClient(timeout=10.0) as client:
-            r = await client.get(
+            response = await client.get(
                 f"{settings.supabase_url.rstrip('/')}/rest/v1/workspace_members",
                 params={
                     "workspace_id": f"eq.{workspace_id}",
@@ -88,9 +89,11 @@ async def require_workspace(
             status_code=503,
             detail="Could not verify workspace access",
         )
-    if r.status_code != 200 or not r.json():
+
+    if response.status_code != 200 or not response.json():
         raise HTTPException(
             status_code=403,
             detail="Not a member of this workspace",
         )
+
     return workspace_id
