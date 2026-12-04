@@ -6,8 +6,10 @@ def classify_database_error(error: Exception) -> dict[str, Any]:
     code = getattr(error, "code", None)
     if code is None and getattr(error, "json", None):
         try:
-            code = error.json().get("code")
-        except Exception:
+            payload = error.json()
+            if isinstance(payload, dict):
+                code = payload.get("code")
+        except (ValueError, TypeError, AttributeError):
             code = None
 
     known = {
