@@ -1,19 +1,21 @@
-import os
-
 from supabase import Client, create_client
+
+from app.core.config import settings
 
 
 def get_supabase_client() -> Client:
-    """
-    Create a Supabase client using environment variables.
-    Credentials are required only when this function is called.
-    """
-    supabase_url = os.getenv("SUPABASE_URL")
-    supabase_key = os.getenv("SUPABASE_SERVICE_ROLE_KEY")
+    """Return the backend Supabase client using server-side settings.
 
-    if not supabase_url or not supabase_key:
+    The service-role key must remain in the backend environment only. Never
+    return it from an API endpoint or send it to the frontend.
+    """
+    supabase_url = settings.supabase_url.strip()
+    service_role_key = settings.supabase_service_role_key.strip()
+
+    if not supabase_url or not service_role_key:
         raise RuntimeError(
-            "Supabase credentials are missing. " "Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY."
+            "Supabase configuration is missing. Set SUPABASE_URL and "
+            "SUPABASE_SERVICE_ROLE_KEY in the backend environment."
         )
 
-    return create_client(supabase_url, supabase_key)
+    return create_client(supabase_url, service_role_key)

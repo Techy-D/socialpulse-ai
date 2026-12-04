@@ -1,45 +1,35 @@
 from typing import Any
 
-from backend.app.db.db_errors import classify_database_error
 from supabase import Client
 
+from backend.app.db.db_errors import classify_database_error
 
-class BatchInsertError(Exception):
-    """Raised when a database batch insertion fails."""
 
-    def __init__(
-        self,
-        table_name: str,
-        batch_number: int,
-        error_info: dict[str, Any],
-    ):
+class BatchInsertError(RuntimeError):
+    """Raised with table and batch context when a Supabase batch fails."""
+
+    def __init__(self, table_name: str, batch_number: int, error_info: dict[str, Any]):
         self.table_name = table_name
         self.batch_number = batch_number
         self.error_info = error_info
-
         super().__init__(
-            f"Batch {batch_number} failed for table "
-            f"'{table_name}': {error_info['type']} - "
-            f"{error_info['description']}"
+            f"{table_name}: batch {batch_number} failed "
+            f"({error_info['type']}, code={error_info['code']}): "
+            f"{error_info['description']} Details: {error_info['message']}"
         )
 
 
+CONFLICT_COLUMNS = {
+    "workspace_members": "workspace_id,user_id",
+    "social_accounts": "workspace_id,platform,platform_account_id",
+    "post_metrics": "post_id,recorded_at",
+    "trend_product_matches": "workspace_id,trend_id,product_id",
+}
+
+
 def get_conflict_columns(table_name: str) -> str:
-    """
-    Return unique columns used to identify duplicate records.
-    """
-
-    conflict_columns = {
-        "workspace_members": "workspace_id,user_id",
-        "post_metrics": "post_id,recorded_at",
-        "social_accounts": "workspace_id,platform,platform_account_id",
-        "trend_product_matches": "workspace_id,trend_id,product_id",
-    }
-
-    if table_name not in conflict_columns:
-        raise ValueError(f"No approved conflict columns configured for '{table_name}'.")
-
-    return conflict_columns[table_name]
+    """Use documented composite unique constraints; otherwise use the table's id PK."""
+    return CONFLICT_COLUMNS.get(table_name, "id")
 
 
 def insert_in_batches(
@@ -47,52 +37,26 @@ def insert_in_batches(
     table_name: str,
     records: list[dict[str, Any]],
     batch_size: int = 100,
-    upsert: bool = False,
+    upsert: bool = True,
 ) -> int:
-    """
-    Insert records into a Supabase table in smaller batches.
-
-    If upsert=True, existing records are updated using their
-    configured unique conflict columns.
-
-    Returns the number of records returned by Supabase.
-    """
-
-    if batch_size <= 0:
-        raise ValueError("batch_size must be greater than zero.")
-
+    """Insert/upsert records in bounded batches; deterministic IDs make reruns safe."""
+    if batch_size < 1:
+        raise ValueError("batch_size must be at least 1.")
     if not records:
         return 0
 
-    total_inserted = 0
-
-    for start in range(0, len(records), batch_size):
-        batch = records[start : start + batch_size]
-        batch_number = (start // batch_size) + 1
-
+    total = 0
+    for offset in range(0, len(records), batch_size):
+        batch_number = offset // batch_size + 1
+        batch = records[offset : offset + batch_size]
         try:
-            table = client.table(table_name)
-
-            if upsert:
-                conflict_columns = get_conflict_columns(table_name)
-
-                response = table.upsert(
-                    batch,
-                    on_conflict=conflict_columns,
-                ).execute()
-            else:
-                response = table.insert(batch).execute()
-
-            inserted_records = response.data or []
-            total_inserted += len(inserted_records)
-
-        except Exception as error:
-            error_info = classify_database_error(error)
-
-            raise BatchInsertError(
-                table_name=table_name,
-                batch_number=batch_number,
-                error_info=error_info,
-            ) from error
-
-    return total_inserted
+            query = client.table(table_name)
+            response = (
+                query.upsert(batch, on_conflict=get_conflict_columns(table_name)).execute()
+                if upsert
+                else query.insert(batch).execute()
+            )
+            total += len(response.data or [])
+        except Exception as exc:
+            raise BatchInsertError(table_name, batch_number, classify_database_error(exc)) from exc
+    return total

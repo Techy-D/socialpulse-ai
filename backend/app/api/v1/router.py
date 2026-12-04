@@ -2,6 +2,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends
 
+from app.api.v1.supabase import router as supabase_router
 from app.core.auth import get_current_user
 
 api_router = APIRouter()
@@ -21,3 +22,6 @@ async def protected(
         "user_id": current_user["id"],
         "email": current_user.get("email"),
     }
+
+
+api_router.include_router(supabase_router)
