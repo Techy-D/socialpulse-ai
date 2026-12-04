@@ -1,9 +1,7 @@
 from typing import Any
 
-from supabase import Client
-
 from backend.app.db.batch_insert import insert_in_batches
-
+from supabase import Client
 
 # This order follows the foreign keys documented in docs/database-mapping.md.
 WORKSPACE_LOAD_ORDER = [

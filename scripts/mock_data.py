@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import random
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from uuid import NAMESPACE_URL, uuid5
 
 PLATFORMS = ("youtube", "instagram", "linkedin")
@@ -58,7 +58,7 @@ def stable_id(kind: str, key: str) -> str:
 def generate_demo_data(owner_id: str, brand_names: tuple[str, str]) -> dict:
     """Generate two demo workspaces, three platforms, 200 posts and 2,000 comments."""
     rng = random.Random(20261204)
-    now = datetime(2026, 12, 4, 12, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 12, 4, 12, 0, tzinfo=UTC)
 
     def sid(kind: str, key: str) -> str:
         return stable_id(kind, f"{owner_id}:{key}")
