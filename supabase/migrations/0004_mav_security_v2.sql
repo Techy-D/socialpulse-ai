@@ -245,3 +245,32 @@ create index if not exists approvals_draft_idx   on public.approvals (draft_id);
 create index if not exists approvals_pending_idx on public.approvals (workspace_id, decision, deadline_at);
 
 commit;
+--------------------------
+-- PART 3b: also remove REFERENCES and TRIGGER (Supabase grants them by default)
+--------------------------
+ begin;
+
+revoke all on public.social_accounts from authenticated, anon;
+
+grant select (id, workspace_id, platform, account_name, platform_account_id,
+              token_expires_at, created_at)
+  on public.social_accounts to authenticated;
+
+revoke references, trigger on all tables in schema public from authenticated, anon;
+
+alter default privileges in schema public
+  revoke references, trigger on tables from authenticated, anon;
+
+commit;
+
+
+select grantee, table_name, privilege_type
+from information_schema.role_table_grants
+where table_schema='public' and grantee in ('anon','authenticated')
+  and privilege_type in ('INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER');
+
+  select column_name, privilege_type
+from information_schema.column_privileges
+where table_schema='public' and table_name='social_accounts'
+  and grantee in ('authenticated','anon')
+  and column_name in ('access_token_enc','refresh_token_enc');
