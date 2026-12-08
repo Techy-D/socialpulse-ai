@@ -1,0 +1,11 @@
+
+{
+  "content": "Discover the little details that make your brand unique. ✨",
+  "provider": "gemini",
+  "model": "gemini-flash",
+  "usage": {
+    "prompt_tokens": 42,
+    "completion_tokens": 18,
+    "total_tokens": 60
+  }
+}

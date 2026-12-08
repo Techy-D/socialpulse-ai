@@ -10,5 +10,9 @@ class Settings(BaseSettings):
     supabase_service_role_key: str = ""
     token_encryption_key: str = ""
 
+    gemini_api_key: str = ""
+    groq_api_key: str = ""
+    openrouter_api_key: str = ""
+
 
 settings = Settings()
