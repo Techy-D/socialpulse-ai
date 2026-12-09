@@ -26,9 +26,10 @@ async def save_tokens(
     """Encrypt the tokens, then store only the ciphertext."""
     body = {
         "access_token_enc": encrypt_token(access),
-        "refresh_token_enc": encrypt_token(refresh) if refresh else None,
         "token_expires_at": expires_at,
     }
+    if refresh:
+        body["refresh_token_enc"] = encrypt_token(refresh)
     async with httpx.AsyncClient(timeout=10) as client:
         r = await client.patch(
             _url(),

@@ -13,12 +13,12 @@ from uuid import UUID
 
 from dotenv import load_dotenv
 
+from backend.app.db.safe_reload import safe_reload_workspace
+from backend.app.db.supabase_client import get_supabase_client
+from scripts.mock_data import generate_demo_data
+
 ROOT = Path(__file__).resolve().parents[1]
 load_dotenv(ROOT / ".env", override=False)
-
-from backend.app.db.safe_reload import safe_reload_workspace  # noqa: E402
-from backend.app.db.supabase_client import get_supabase_client  # noqa: E402
-from scripts.mock_data import generate_demo_data  # noqa: E402
 
 
 def scope_workspace_data(

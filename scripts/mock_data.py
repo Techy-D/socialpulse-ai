@@ -304,6 +304,7 @@ def generate_demo_data(owner_id: str, brand_names: tuple[str, str]) -> dict:
     score_rng = random.Random(20261209)
     now = datetime(2026, 12, 4, 12, 0, tzinfo=timezone.utc)
 
+
     def sid(kind: str, key: str) -> str:
         return stable_id(kind, f"{owner_id}:{key}")
 

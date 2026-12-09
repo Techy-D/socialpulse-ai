@@ -8,11 +8,11 @@ from uuid import UUID
 
 from dotenv import load_dotenv
 
+from backend.app.db.supabase_client import get_supabase_client
+from scripts.mock_data import stable_id
+
 ROOT = Path(__file__).resolve().parents[1]
 load_dotenv(ROOT / ".env", override=False)
-
-from backend.app.db.supabase_client import get_supabase_client  # noqa: E402
-from scripts.mock_data import stable_id  # noqa: E402
 
 
 def exact_count(client, table: str, filters: list[tuple[str, str]]) -> int:
