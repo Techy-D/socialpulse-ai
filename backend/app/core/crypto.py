@@ -3,10 +3,22 @@ from cryptography.fernet import Fernet
 from app.core.config import settings
 
 
+class TokenEncryptionConfigError(RuntimeError):
+    """TOKEN_ENCRYPTION_KEY is missing or is not a valid Fernet key."""
+
+
 def _f() -> Fernet:
-    if not settings.token_encryption_key:
-        raise RuntimeError("TOKEN_ENCRYPTION_KEY is not set")
-    return Fernet(settings.token_encryption_key.encode())
+    key = settings.token_encryption_key.strip()
+    if not key:
+        raise TokenEncryptionConfigError("TOKEN_ENCRYPTION_KEY is not set")
+    try:
+        return Fernet(key.encode())
+    except (ValueError, TypeError):
+        # Never include the key (or the library's message) in the error.
+        raise TokenEncryptionConfigError(
+            "TOKEN_ENCRYPTION_KEY is invalid: it must be a 32-byte "
+            "url-safe base64-encoded Fernet key"
+        ) from None
 
 
 def encrypt_token(plain: str) -> str:

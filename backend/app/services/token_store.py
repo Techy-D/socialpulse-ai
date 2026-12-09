@@ -1,7 +1,19 @@
+import logging
+
 import httpx
 
 from app.core.config import settings
 from app.core.crypto import decrypt_token, encrypt_token
+
+logger = logging.getLogger(__name__)
+
+
+class TokenStoreError(RuntimeError):
+    """Tokens could not be stored."""
+
+
+class SocialAccountNotFoundError(TokenStoreError):
+    """No social_accounts row matched the given account id."""
 
 
 def _headers() -> dict:
@@ -23,25 +35,36 @@ async def save_tokens(
     refresh: str | None,
     expires_at: str | None,
 ) -> None:
-    """Encrypt the tokens, then store only the ciphertext."""
+    """Encrypt the tokens, then store only the ciphertext.
+
+    Raises SocialAccountNotFoundError if no row was updated.
+    """
     body = {
         "access_token_enc": encrypt_token(access),
         "token_expires_at": expires_at,
     }
+    # Only overwrite the refresh token when Google issued a new one; omitting
+    # the column leaves any previously stored refresh token untouched.
     if refresh:
         body["refresh_token_enc"] = encrypt_token(refresh)
+
+    headers = {**_headers(), "Prefer": "return=representation"}
     async with httpx.AsyncClient(timeout=10) as client:
         r = await client.patch(
             _url(),
-            params={"id": f"eq.{account_id}"},
+            params={"id": f"eq.{account_id}", "select": "id"},
             json=body,
-            headers=_headers(),
+            headers=headers,
         )
         if r.is_error:
-            print("Supabase status:", r.status_code)
-            print("Supabase response:", r.text)
+            # Status only: request and response bodies are sensitive.
+            logger.error("Failed to store tokens: HTTP %s", r.status_code)
+        r.raise_for_status()
 
-    r.raise_for_status()
+    rows = r.json()
+    if not isinstance(rows, list) or len(rows) != 1:
+        logger.error("Token update matched no social account")
+        raise SocialAccountNotFoundError("no social account was updated")
 
 
 async def get_tokens_for_adapter(account_id: str) -> dict:
