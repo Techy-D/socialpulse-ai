@@ -21,7 +21,54 @@ ROOT = Path(__file__).resolve().parents[1]
 load_dotenv(ROOT / ".env", override=False)
 
 
+def scope_workspace_data(
+    tables: dict[str, list[dict]], workspace_id: str
+) -> dict[str, list[dict]]:
+    """Return only the generated records belonging to one workspace."""
+    scoped = {
+        table: [
+            row
+            for row in rows
+            if (
+                row.get("workspace_id") == workspace_id
+                or (table == "workspaces" and row.get("id") == workspace_id)
+                or table in {"posts", "post_metrics", "sentiment_results"}
+            )
+        ]
+        for table, rows in tables.items()
+    }
+
+    # Child tables without workspace_id are filtered through their parent IDs.
+    account_ids = {row["id"] for row in scoped["social_accounts"]}
+    scoped["posts"] = [
+        row for row in tables["posts"] if row["social_account_id"] in account_ids
+    ]
+    post_ids = {row["id"] for row in scoped["posts"]}
+    feedback_ids = {row["id"] for row in scoped["feedback"]}
+    trend_ids = {row["id"] for row in scoped["trends"]}
+    product_ids = {row["id"] for row in scoped["products"]}
+
+    scoped["post_metrics"] = [
+        row for row in tables["post_metrics"] if row["post_id"] in post_ids
+    ]
+    scoped["sentiment_results"] = [
+        row for row in tables["sentiment_results"] if row["feedback_id"] in feedback_ids
+    ]
+    scoped["trend_product_matches"] = [
+        row
+        for row in tables["trend_product_matches"]
+        if row["trend_id"] in trend_ids and row["product_id"] in product_ids
+    ]
+    scoped["drafts"] = [
+        row for row in tables["drafts"] if row["workspace_id"] == workspace_id
+    ]
+    return scoped
+
+
 def main() -> None:
+    from backend.app.db.safe_reload import safe_reload_workspace
+    from backend.app.db.supabase_client import get_supabase_client
+
     owner_id = os.getenv("DEMO_OWNER_USER_ID", "").strip()
     if not owner_id:
         raise RuntimeError(
@@ -51,47 +98,7 @@ def main() -> None:
     generated = generate_demo_data(owner_id, brand_names)
     totals: dict[str, int] = {}
     for workspace_id in generated["workspace_ids"]:
-        scoped = {
-            table: [
-                row
-                for row in rows
-                if (
-                    row.get("workspace_id") == workspace_id
-                    or (table == "workspaces" and row.get("id") == workspace_id)
-                    or table in {"posts", "post_metrics", "sentiment_results"}
-                )
-            ]
-            for table, rows in generated["tables"].items()
-        }
-        # Child tables without workspace_id are filtered through their deterministic IDs.
-        account_ids = {r["id"] for r in scoped["social_accounts"]}
-        post_ids = {r["id"] for r in scoped["posts"]}
-        feedback_ids = {r["id"] for r in scoped["feedback"]}
-        trend_ids = {r["id"] for r in scoped["trends"]}
-        product_ids = {r["id"] for r in scoped["products"]}
-        scoped["posts"] = [
-            r
-            for r in generated["tables"]["posts"]
-            if r["social_account_id"] in account_ids
-        ]
-        scoped["post_metrics"] = [
-            r for r in generated["tables"]["post_metrics"] if r["post_id"] in post_ids
-        ]
-        scoped["sentiment_results"] = [
-            r
-            for r in generated["tables"]["sentiment_results"]
-            if r["feedback_id"] in feedback_ids
-        ]
-        scoped["trend_product_matches"] = [
-            r
-            for r in generated["tables"]["trend_product_matches"]
-            if r["trend_id"] in trend_ids and r["product_id"] in product_ids
-        ]
-        scoped["drafts"] = [
-            r
-            for r in generated["tables"]["drafts"]
-            if r["workspace_id"] == workspace_id
-        ]
+        scoped = scope_workspace_data(generated["tables"], workspace_id)
 
         result = safe_reload_workspace(client, workspace_id, scoped, batch_size=100)
         for table, count in result.items():
