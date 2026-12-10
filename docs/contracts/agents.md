@@ -130,3 +130,96 @@ The `CaptionGeneration` model validates the generated caption and requires a non
 - `fixtures/agents/caption_generation_ollama.json`: Local Ollama generation example.
 
 Both examples demonstrate the caption-generation task using the shared agent interface.
+
+
+---
+
+## Multi-Platform Content Generation Agent
+
+### Purpose
+
+Generates platform-specific content drafts for Instagram, YouTube and LinkedIn in a single request.
+
+The generator uses the supplied brand profile, trend insights and historical performance insights to guide content generation.
+
+### Generator
+
+Location: `backend/app/llm/agents/content_generation_agent.py`
+
+Function:
+
+`generate_content_drafts(request, provider="cloud")`
+
+Uses the shared LLM gateway, versioned prompt library and `ContentDrafts` response schema.
+
+### Input Schema
+
+Location: `backend/app/llm/schemas/content_generation.py`
+
+The `ContentGenerationRequest` model accepts:
+
+- `brand_profile`: Brand name, industry, tone, target audience, keywords and forbidden claims.
+- `topic`: Main subject for content generation.
+- `user_request`: Additional content instructions.
+- `trend_insights`: Trend keywords, source, region, trend value and momentum.
+- `performance_insights`: Platform, topic, views, likes, comments, shares, reach and impressions.
+
+`BrandProfileInput`, `TrendInsight` and `PerformanceInsight` define the corresponding input structures.
+
+The brand profile is currently supplied as input data. Integration with persisted workspace Brand Profile settings is planned for Day 15.
+
+### Output Schema
+
+The `ContentDrafts` model validates all three platform outputs:
+
+1. Instagram:
+   - Caption
+   - Hashtags
+   - Call to action
+
+2. YouTube:
+   - Title
+   - Script
+   - Description
+
+3. LinkedIn:
+   - Post
+   - Hashtags
+   - Call to action
+
+All fields are validated using Pydantic.
+
+### Prompt
+
+Location: `backend/app/llm/prompts/v1/multi_platform_content_generation.txt`
+
+The versioned prompt uses the supplied brand profile, topic, trend insights, performance insights and user request.
+
+### Sample Fixture
+
+Location: `fixtures/agents/multi_platform_content_generation.json`
+
+Contains an example response with Instagram, YouTube and LinkedIn drafts.
+
+### Tests
+
+- `backend/tests/test_content_generation_agent.py`: Verifies generator inputs, prompt context and gateway configuration using a mocked gateway.
+- `backend/tests/test_content_generation_fixture.py`: Validates the sample JSON fixture against the `ContentDrafts` schema.
+
+Run the tests from the backend directory:
+
+`pytest tests/test_content_generation_agent.py tests/test_content_generation_fixture.py -v`
+
+### Known Integration Gap
+
+The Brand Profile is currently accepted through the generator's input contract. It is not yet fetched from a persisted workspace profile.
+
+Day 15 integration work:
+
+- Verify whether a `brand_profiles` table or equivalent structure exists.
+- Connect the generator to saved workspace Brand Profile data.
+- Map persisted fields to `BrandProfileInput`.
+- Replace temporary sample brand data with real workspace data.
+- Add integration tests.
+
+The existing generation prompt and output schemas should remain reusable during this integration.
