@@ -526,6 +526,7 @@ class Clock:
 
 def claimed_job(db, now):
     job_id = make_job(db)
+    job_row(db, job_id)["scheduled_at"] = now.isoformat()
     claim_job(db, job_id, "w1", 1, now)
     return job_id
 
