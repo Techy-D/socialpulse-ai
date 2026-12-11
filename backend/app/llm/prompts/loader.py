@@ -1,4 +1,3 @@
-
 from pathlib import Path
 
 PROMPT_DIR = Path(__file__).parent
@@ -22,9 +21,7 @@ def load_prompt(
     try:
         return template.format(**variables)
     except KeyError as exc:
-        raise ValueError(
-            f"Missing prompt variable: {exc.args[0]}"
-        ) from exc
+        raise ValueError(f"Missing prompt variable: {exc.args[0]}") from exc
 
 
 def build_prompt_messages(

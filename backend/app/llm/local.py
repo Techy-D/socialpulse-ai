@@ -1,4 +1,3 @@
-
 import logging
 from typing import Any
 
@@ -50,8 +49,7 @@ async def generate_local(
         "prompt_tokens": result.get("prompt_eval_count", 0) or 0,
         "completion_tokens": result.get("eval_count", 0) or 0,
         "total_tokens": (
-            (result.get("prompt_eval_count", 0) or 0)
-            + (result.get("eval_count", 0) or 0)
+            (result.get("prompt_eval_count", 0) or 0) + (result.get("eval_count", 0) or 0)
         ),
     }
 

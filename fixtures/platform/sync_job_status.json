@@ -1,0 +1,14 @@
+{
+  "id": "8f14e45f-ceea-467a-9575-0f1b8d2b4c3a",
+  "workspace_id": "11111111-1111-1111-1111-111111111111",
+  "social_account_id": "cccccccc-cccc-cccc-cccc-cccccccccccc",
+  "platform": "youtube",
+  "status": "succeeded",
+  "attempts": 2,
+  "scheduled_at": "2026-12-11T06:00:00Z",
+  "started_at": "2026-12-11T06:00:02Z",
+  "finished_at": "2026-12-11T06:03:41Z",
+  "error_code": null,
+  "posts_synced": 50,
+  "metrics_synced": 48
+}

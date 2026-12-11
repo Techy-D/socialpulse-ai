@@ -16,6 +16,10 @@ class SocialAccountNotFoundError(TokenStoreError):
     """No social_accounts row matched the given account id."""
 
 
+class TokensNotStoredError(LookupError):
+    """No usable access token is stored for the social account."""
+
+
 def _headers() -> dict:
     key = settings.supabase_service_role_key
     return {
@@ -81,8 +85,8 @@ async def get_tokens_for_adapter(account_id: str) -> dict:
         )
         r.raise_for_status()
     rows = r.json()
-    if not rows or not rows[0]["access_token_enc"]:
-        raise LookupError("No tokens stored for this account")
+    if not rows or not rows[0].get("access_token_enc"):
+        raise TokensNotStoredError("No tokens stored for this account")
     row = rows[0]
     return {
         "access": decrypt_token(row["access_token_enc"]),

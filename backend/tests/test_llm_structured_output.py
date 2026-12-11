@@ -10,11 +10,7 @@ class FakeResponse:
         pass
 
     def json(self):
-        return {
-            "message": {
-                "content": '{"wrong_field": "Hello!"}'
-            }
-        }
+        return {"message": {"content": '{"wrong_field": "Hello!"}'}}
 
 
 class FakeAsyncClient:
@@ -46,15 +42,11 @@ async def test_local_route_rejects_invalid_json(monkeypatch):
 
 
 def test_caption_schema_accepts_valid_output():
-    result = CaptionGeneration.model_validate_json(
-        '{"caption": "Handmade with love!"}'
-    )
+    result = CaptionGeneration.model_validate_json('{"caption": "Handmade with love!"}')
 
     assert result.caption == "Handmade with love!"
 
 
 def test_caption_schema_rejects_empty_caption():
     with pytest.raises(ValidationError):
-        CaptionGeneration.model_validate_json(
-            '{"caption": ""}'
-        )
+        CaptionGeneration.model_validate_json('{"caption": ""}')

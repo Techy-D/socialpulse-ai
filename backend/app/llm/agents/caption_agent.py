@@ -1,4 +1,3 @@
-
 from typing import Any
 
 from app.llm.gateway import generate

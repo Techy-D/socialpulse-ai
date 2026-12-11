@@ -1,4 +1,3 @@
-
 import pytest
 
 from app.llm.prompts.loader import build_prompt_messages, load_prompt
