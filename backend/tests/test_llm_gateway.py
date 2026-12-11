@@ -90,15 +90,14 @@ def test_router_has_correct_fallback_configuration():
 
     router = build_router()
 
-    configured_models = {item["model_name"] for item in router.model_list}
-
+    configured_models = {item["model_name"] for item in router.registry().all()}
     assert configured_models == {
         PRIMARY_MODEL,
         GROQ_MODEL,
         OPENROUTER_MODEL,
     }
 
-    assert router.fallbacks == [
+    assert router.settings().fallbacks == [
         {PRIMARY_MODEL: [GROQ_MODEL, OPENROUTER_MODEL]},
         {GROQ_MODEL: [OPENROUTER_MODEL]},
     ]

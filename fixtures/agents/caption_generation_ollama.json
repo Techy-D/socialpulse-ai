@@ -1,0 +1,15 @@
+{
+  "task": "caption_generation",
+  "input": {
+    "topic": "handmade jewellery",
+    "user_request": "Write a short, attractive Instagram caption with relevant hashtags."
+  },
+  "content": "{\n  \"caption\": \"Explore the timeless elegance of handmade jewelry. Each piece tells a story and holds a unique charm. 💍✨ #HandmadeJewelry #ArtisanalGems #EthicalElegance #UniqueAdornment\"\n}",
+  "provider": "ollama",
+  "model": "phi3:latest",
+  "usage": {
+    "prompt_tokens": 132,
+    "completion_tokens": 72,
+    "total_tokens": 204
+  }
+}

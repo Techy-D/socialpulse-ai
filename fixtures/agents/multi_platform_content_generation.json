@@ -1,0 +1,26 @@
+
+{
+  "instagram": {
+    "caption": "Add a little handmade charm to your everyday style. Each piece is thoughtfully created with love!",
+    "hashtags": [
+      "#HandmadeJewellery",
+      "#SmallBusiness",
+      "#VividArtworks"
+    ],
+    "call_to_action": "Explore our collection and find your favourite piece!"
+  },
+  "youtube": {
+    "title": "The Beauty of Handmade Jewellery",
+    "script": "Welcome to Vivid Artworks! Today, let's explore the creativity and care behind handmade jewellery. Every piece brings its own character and charm. Discover how handmade accessories can add a personal touch to your style.",
+    "description": "Explore the creativity behind handmade jewellery with Vivid Artworks. Discover unique designs and creative inspiration."
+  },
+  "linkedin": {
+    "post": "Handmade products bring creativity and individuality into everyday life. At Vivid Artworks, we believe that thoughtful design and attention to detail make every creation special. Supporting handmade businesses also helps independent creators share their work with a wider audience.",
+    "hashtags": [
+      "#HandmadeBusiness",
+      "#CreativeEntrepreneurship",
+      "#SmallBusiness"
+    ],
+    "call_to_action": "Connect with us to discover our handmade creations."
+  }
+}

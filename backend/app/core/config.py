@@ -4,8 +4,10 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
     app_env: str = "dev"
     cors_origins: str = "http://localhost:3000"
+
     supabase_url: str = ""
     supabase_anon_key: str = ""
     supabase_service_role_key: str = ""
@@ -52,6 +54,11 @@ class Settings(BaseSettings):
                 "YOUTUBE_SYNC_LEASE_SECONDS"
             )
         return self
+
+    # Local Ollama fallback
+    ollama_base_url: str = "http://localhost:11434"
+    ollama_model: str = "phi3:latest"
+    ollama_fallback_enabled: bool = True
 
 
 settings = Settings()
