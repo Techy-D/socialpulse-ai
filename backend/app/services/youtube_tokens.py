@@ -6,7 +6,7 @@ from cryptography.fernet import InvalidToken
 
 from app.services.token_store import get_tokens_for_adapter, save_tokens
 from app.services.youtube_oauth import (
-    YouTubeOAuthError,
+    YouTubePermanentRefreshError,
     YouTubeReauthorizationRequiredError,
     refresh_access_token,
 )
@@ -24,10 +24,14 @@ async def refresh_and_store_tokens(account_id: str) -> str:
     """
     try:
         stored = await get_tokens_for_adapter(account_id)
+    except (KeyError, IndexError):
+        # A malformed row is a bug, not "no tokens": never ask the user to reconnect for it.
+        raise
     except LookupError:
         raise YouTubeReauthorizationRequiredError("no stored tokens for this account") from None
     except InvalidToken:
-        raise YouTubeOAuthError("stored tokens could not be decrypted") from None
+        # Retrying cannot fix an undecryptable token.
+        raise YouTubePermanentRefreshError("stored tokens could not be decrypted") from None
 
     refresh = stored.get("refresh")
     if not refresh:

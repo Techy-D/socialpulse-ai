@@ -6,3 +6,4 @@ cryptography
 python-dotenv
 supabase
 litellm
+celery[redis]

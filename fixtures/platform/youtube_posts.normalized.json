@@ -1,0 +1,18 @@
+[
+  {
+    "id": "AbCdEfGhIjK",
+    "platform": "youtube",
+    "title": "Launch day recap",
+    "description": "What we shipped this week.",
+    "published_at": "2026-12-01T09:30:00Z",
+    "url": "https://www.youtube.com/watch?v=AbCdEfGhIjK"
+  },
+  {
+    "id": "LmNoPqRsTuV",
+    "platform": "youtube",
+    "title": "Behind the scenes",
+    "description": "",
+    "published_at": "2026-11-20T14:05:00Z",
+    "url": "https://www.youtube.com/watch?v=LmNoPqRsTuV"
+  }
+]

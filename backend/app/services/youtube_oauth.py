@@ -40,6 +40,22 @@ class YouTubeReauthorizationRequiredError(YouTubeOAuthError):
     """The stored refresh token is missing or no longer valid; the user must reconnect."""
 
 
+class YouTubeTransientRefreshError(YouTubeOAuthError):
+    """A token refresh failed for a reason that may clear up by itself (retry is fine).
+
+    Network failures, timeouts, HTTP 408/425/429, HTTP 5xx.
+    """
+
+
+class YouTubePermanentRefreshError(YouTubeOAuthError):
+    """A token refresh failed and retrying cannot help.
+
+    Google rejected the request itself (e.g. invalid_client, invalid_request,
+    other 4xx) or the stored token cannot be decrypted. Reconnecting the account
+    is the remedy only for YouTubeReauthorizationRequiredError (invalid_grant).
+    """
+
+
 @dataclass(frozen=True)
 class GoogleTokens:
     access_token: str = field(repr=False)
@@ -113,6 +129,19 @@ def _oauth_error_code(response: httpx.Response) -> str | None:
         return None
     code = body.get("error")
     return code if isinstance(code, str) else None
+
+
+# Statuses and OAuth error codes that mean "try again later", never "give up".
+_TRANSIENT_REFRESH_STATUSES = frozenset({408, 425, 429})
+_TRANSIENT_REFRESH_ERROR_CODES = frozenset({"temporarily_unavailable", "server_error"})
+
+
+def _is_transient_refresh_failure(status_code: int, error_code: str | None) -> bool:
+    return (
+        status_code >= 500
+        or status_code in _TRANSIENT_REFRESH_STATUSES
+        or error_code in _TRANSIENT_REFRESH_ERROR_CODES
+    )
 
 
 def _validated_expires_at(expires_in: object) -> str:
@@ -212,14 +241,22 @@ async def exchange_code_for_tokens(*, code: str, code_verifier: str) -> GoogleTo
 async def refresh_access_token(refresh_token: str) -> GoogleTokens:
     """Obtain a new access token using a stored refresh token.
 
-    Raises YouTubeReauthorizationRequiredError when Google reports the refresh
-    token as invalid or revoked. The returned refresh_token is None unless
-    Google rotated it; callers must then keep the stored one.
+    Raises:
+      * YouTubeReauthorizationRequiredError: no refresh token, or Google reports
+        it invalid/revoked (invalid_grant). Permanent; the user must reconnect.
+      * YouTubeTransientRefreshError: network failure, timeout, 408/425/429, 5xx.
+        Safe to retry.
+      * YouTubePermanentRefreshError: any other rejection (invalid_client,
+        invalid_request, other 4xx). Retrying cannot help.
+      * YouTubeOAuthError: a 200 response with a malformed body.
+
+    The returned refresh_token is None unless Google rotated it; callers must
+    then keep the stored one.
     """
     ensure_youtube_token_exchange_configured()
 
     if not isinstance(refresh_token, str) or not refresh_token.strip():
-        raise YouTubeOAuthError("no refresh token available")
+        raise YouTubeReauthorizationRequiredError("no refresh token available")
 
     data = {
         "client_id": settings.google_oauth_client_id,
@@ -232,14 +269,17 @@ async def refresh_access_token(refresh_token: str) -> GoogleTokens:
             r = await client.post(GOOGLE_TOKEN_URL, data=data)
     except httpx.RequestError as exc:
         logger.error("Google token refresh request failed: %s", type(exc).__name__)
-        raise YouTubeOAuthError("token refresh request failed") from None
+        raise YouTubeTransientRefreshError("token refresh request failed") from None
 
     if r.status_code != 200:
         # Status only: the response and request bodies are sensitive.
         logger.error("Google token refresh failed: HTTP %s", r.status_code)
-        if r.status_code == 400 and _oauth_error_code(r) == "invalid_grant":
+        error_code = _oauth_error_code(r)
+        if r.status_code == 400 and error_code == "invalid_grant":
             raise YouTubeReauthorizationRequiredError("refresh token is no longer valid")
-        raise YouTubeOAuthError("token refresh failed")
+        if _is_transient_refresh_failure(r.status_code, error_code):
+            raise YouTubeTransientRefreshError("token refresh failed temporarily")
+        raise YouTubePermanentRefreshError("token refresh was rejected")
 
     return _parse_token_body(_json_object(r, "token"), require_scope=False)
 
