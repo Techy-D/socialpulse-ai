@@ -15,6 +15,9 @@ class Settings(BaseSettings):
     google_oauth_client_id: str = ""
     google_oauth_client_secret: str = ""
     google_oauth_redirect_uri: str = ""
+    resend_api_key: str = ""
+    resend_from_email: str = ""
+    frontend_base_url: str = "http://localhost:3000"
 
     gemini_api_key: str = ""
     groq_api_key: str = ""

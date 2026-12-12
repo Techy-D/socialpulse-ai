@@ -203,6 +203,101 @@ the database default. `post_metrics` gets `views`, `likes`, `comments` and `reco
   with several channels); the retry cap bounds it.
 - There is no API to list jobs or trigger a sync; job ids come from the dispatcher.
 
+
+---
+
+## Day 5: Notifications
+
+All endpoints require an authenticated user. The user ID always comes from the
+authenticated session, never from request bodies or query parameters. Paths
+below are relative to the API v1 prefix. Every query filters by the
+authenticated user ID because the backend uses the service-role client.
+
+### Endpoints
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/notifications` | List own notifications, newest first. Query: `limit` (1-100, default 20), `offset` (0-100000, default 0). |
+| PATCH | `/notifications/{notification_id}/read` | Mark own notification read. Idempotent; keeps the original `read_at`. 404 if missing or not owned. |
+| GET | `/notifications/preferences` | Own preferences; defaults (both true) if no row exists. |
+| PUT | `/notifications/preferences` | Body: `in_app_enabled`, `email_enabled` (strict booleans; extra fields rejected with 422). |
+| GET | `/notifications/deliveries` | List own email delivery metadata. Same pagination as above. |
+
+There is no endpoint to create notifications, send email, or supply a recipient.
+
+Errors: 401 unauthenticated, 404 missing/not owned, 422 validation, 400 service
+validation error, 503 generic database/service failure (no internal details).
+
+### Service functions
+
+- `notifications.py`: `get_notification_preferences`, `update_notification_preferences`,
+  `create_notification`, `create_email_delivery`, `update_email_delivery`.
+- `notification_email.py`: `send_notification_email(client, notification, recipient_email, http_client=None) -> EmailSendResult`.
+- `notification_dispatch.py`: `dispatch_notification(client, current_user, workspace_id, type, title, ...) -> DispatchResult`.
+  Persists the notification, then emails the authenticated user's own address.
+
+### Preferences
+
+- `in_app_enabled`: intended to control frontend visibility. It never affects persistence.
+- `email_enabled`: enforced by the email service. When false, email is `skipped`.
+- The canonical notification is always persisted.
+
+### Delivery statuses
+
+`pending` -> `sent` | `failed`. `sent` is terminal and never resent. `pending`
+and `failed` deliveries are retried on the next send. `attempts` counts
+recorded outcomes. Channel is `email`; provider is `resend`.
+
+Error codes: `missing_configuration`, `provider_timeout`, `network_error`,
+`malformed_response`, `http_<status>`.
+
+Dispatch results: `email.status` is `sent`, `failed`, `skipped` (preference
+disabled) or `already_sent`. When the user has no usable email,
+`email_attempted` is false with `email_skipped_reason` `missing_email` or
+`invalid_email`.
+
+### Example: notification
+
+```json
+{
+  "id": "11111111-1111-1111-1111-111111111111",
+  "workspace_id": "44444444-4444-4444-4444-444444444444",
+  "type": "post_published",
+  "title": "Post published",
+  "body": "Your post is live.",
+  "actions": [],
+  "entity_type": "post",
+  "entity_id": "55555555-5555-5555-5555-555555555555",
+  "read_at": null,
+  "created_at": "2026-01-01T00:00:00Z"
+}
+```
+
+### Example: list response
+
+```json
+{ "items": [], "limit": 20, "offset": 0, "has_more": false }
+```
+
+### Example: delivery
+
+```json
+{
+  "id": "33333333-3333-3333-3333-333333333333",
+  "notification_id": "11111111-1111-1111-1111-111111111111",
+  "channel": "email",
+  "provider": "resend",
+  "status": "failed",
+  "attempts": 1,
+  "error_code": "http_422",
+  "last_attempt_at": "2026-01-01T00:00:05Z",
+  "sent_at": null,
+  "created_at": "2026-01-01T00:00:00Z",
+  "updated_at": "2026-01-01T00:00:05Z"
+}
+```
+
+`user_id` and `provider_message_id` are intentionally not exposed.
 ---
 
 # Day 6 � Draft approval and lifecycle
