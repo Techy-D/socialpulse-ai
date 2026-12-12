@@ -1,0 +1,12 @@
+{
+  "id": "11111111-1111-1111-1111-111111111111",
+  "workspace_id": "44444444-4444-4444-4444-444444444444",
+  "type": "post_published",
+  "title": "Post published",
+  "body": "Your post is live.",
+  "actions": [],
+  "entity_type": "post",
+  "entity_id": "55555555-5555-5555-5555-555555555555",
+  "read_at": null,
+  "created_at": "2026-01-01T00:00:00Z"
+}
