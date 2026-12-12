@@ -1,4 +1,3 @@
-
 """Workspace-scoped draft lifecycle endpoints."""
 
 from typing import Annotated
@@ -103,5 +102,3 @@ def transition_draft(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="The draft transition could not be completed.",
         ) from exc
-        
-        
