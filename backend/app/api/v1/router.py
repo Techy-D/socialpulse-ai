@@ -2,6 +2,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends
 
+from app.api.v1.draft_transitions import router as draft_transitions_router
 from app.api.v1.supabase import router as supabase_router
 from app.api.v1.sync_jobs import router as sync_jobs_router
 from app.api.v1.youtube_oauth import callback_router as youtube_oauth_callback_router
@@ -31,3 +32,4 @@ api_router.include_router(supabase_router)
 api_router.include_router(youtube_oauth_router)
 api_router.include_router(youtube_oauth_callback_router)
 api_router.include_router(sync_jobs_router)
+api_router.include_router(draft_transitions_router)

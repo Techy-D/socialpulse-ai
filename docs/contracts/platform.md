@@ -202,3 +202,166 @@ the database default. `post_metrics` gets `views`, `likes`, `comments` and `reco
 - A generic adapter failure is retried even when it is not transient (for example an account
   with several channels); the retry cap bounds it.
 - There is no API to list jobs or trigger a sync; job ids come from the dispatcher.
+
+---
+
+# Day 6 � Draft approval and lifecycle
+
+This section describes the lifecycle of generated drafts, approval decisions, role-based
+permissions, and audit logging.
+
+## Components
+
+| Piece | Location |
+|---|---|
+| Lifecycle service | `backend/app/services/approval_state_machine.py` |
+| Draft transition API | `backend/app/api/v1/draft_transitions.py` |
+| API router registration | `backend/app/api/v1/router.py` |
+| Atomic database transition function | `public.transition_draft_status` |
+| Database migration | `0010_approval_state_machine.sql` |
+| Success fixture | `fixtures/platform/draft_transition_success.json` |
+| Conflict fixture | `fixtures/platform/draft_transition_conflict.json` |
+| Service tests | `backend/tests/test_approval_state_machine_service.py` |
+| API tests | `backend/tests/test_draft_transitions_api.py` |
+
+The database function is the authoritative source for transition validation and
+approval/audit updates. The API does not update draft statuses directly.
+
+## Draft status lifecycle
+
+The supported statuses are:
+
+- `draft`: Newly created draft.
+- `awaiting_approval`: Submitted for review.
+- `approved`: Approved by an authorized reviewer.
+- `scheduled`: Approved draft scheduled for publication.
+- `publishing`: Publication is in progress.
+- `published`: Successfully published.
+- `failed`: Publication attempt failed.
+- `rejected`: Approval was rejected.
+- `rescheduled`: Approval or scheduling was deferred.
+- `discarded`: Draft was discarded.
+
+Allowed transitions:
+
+```text
+draft -> awaiting_approval | discarded
+
+awaiting_approval -> approved | rejected | rescheduled | discarded
+
+approved -> scheduled | discarded
+
+scheduled -> publishing | rescheduled | discarded
+
+publishing -> published | failed
+
+failed -> scheduled | discarded
+
+rejected -> draft | discarded
+
+rescheduled -> awaiting_approval | discarded
+
+published -> (terminal)
+discarded -> (terminal)
+```
+
+Any transition outside this graph is rejected. The database function also checks
+the actor's workspace membership and role.
+
+## Approval and permission rules
+
+Workspace roles are `owner`, `admin` and `member`.
+
+- Owners and admins can perform graph-valid lifecycle transitions.
+- Members can submit their own drafts for approval.
+- Members can return their own rejected drafts to `draft`.
+- A requester cannot approve their own approval request.
+- A system actor is reserved for service-role operations in the database function.
+- API requests always use the authenticated user's ID as the actor.
+
+When a draft enters `awaiting_approval`, a pending approval record is created.
+Approval decisions update the corresponding pending approval record.
+
+Discarding a draft closes its pending approval as `dropped`.
+
+## API
+
+`POST /api/v1/workspaces/{workspace_id}/drafts/{draft_id}/transitions`
+
+Requires a valid bearer token and workspace membership through `require_workspace`.
+The draft must belong to the requested workspace.
+
+Request:
+
+```json
+{
+  "to_status": "awaiting_approval",
+  "comment": "Ready for review"
+}
+```
+
+Successful response (`200 OK`):
+
+```json
+{
+  "draft_id": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+  "workspace_id": "11111111-1111-1111-1111-111111111111",
+  "from_status": "draft",
+  "to_status": "awaiting_approval",
+  "actor_role": "member",
+  "approval_id": "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+  "updated_at": "2026-12-12T10:00:00+00:00"
+}
+```
+
+The `comment` field is optional and limited to 2,000 characters. Extra request fields
+are rejected.
+
+## Error responses
+
+| HTTP status | Meaning |
+|---|---|
+| `401` | Missing or invalid authentication |
+| `403` | User is not a workspace member or lacks transition permission |
+| `404` | Draft does not exist in the requested workspace |
+| `409` | Requested lifecycle transition is not allowed |
+| `422` | Invalid UUID, unsupported status, or invalid request body |
+| `503` | Database or workspace verification service unavailable |
+
+Error responses do not expose internal database messages.
+
+## Atomic updates and audit logging
+
+All lifecycle changes are delegated to the PostgreSQL function
+`public.transition_draft_status`.
+
+Within one database transaction, the function:
+
+1. Locks the target draft row.
+2. Checks that the draft belongs to the supplied workspace.
+3. Validates the requested transition.
+4. Checks the actor's workspace role and approval permissions.
+5. Updates the draft status.
+6. Creates or updates the relevant approval record.
+7. Inserts an audit log entry.
+
+Every successful transition records a `draft.status_changed` action in `audit_logs`.
+The audit details include the previous status, new status, actor role, approval reference
+when applicable, and comment.
+
+If a transition fails, its database changes are rolled back. The draft, approval and
+audit updates therefore remain consistent.
+
+The function is `SECURITY DEFINER` and executable by `service_role`; the API uses the
+service-role Supabase client after independently checking the user's workspace access.
+
+## Integration notes and limitations
+
+- This service manages draft lifecycle and approval state; it does not itself publish
+  content to social platforms.
+- Moving a draft from `approved` to `scheduled` does not create a `schedules` row.
+  Scheduling integration is a separate responsibility.
+- The `publishing`, `published` and `failed` transitions are intended to be driven by
+  trusted publishing workers or authorized lifecycle operations.
+- Database-level transition behavior must be verified against the applied migration
+  and Supabase database, in addition to the mocked Python API/service tests.
