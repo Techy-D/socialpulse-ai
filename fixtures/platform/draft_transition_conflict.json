@@ -1,0 +1,10 @@
+{
+  "request": {
+    "to_status": "published",
+    "comment": "Attempting direct publication"
+  },
+  "expected_response": {
+    "status_code": 409,
+    "detail": "The requested draft transition is not allowed."
+  }
+}
