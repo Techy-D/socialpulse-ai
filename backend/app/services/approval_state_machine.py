@@ -1,4 +1,3 @@
-
 """Draft approval lifecycle service.
 
 All state changes are delegated to the PostgreSQL RPC so that
@@ -50,5 +49,5 @@ def transition_draft_status(
     ).execute()
 
     if not isinstance(response.data, dict):
-         raise TypeError("The transition function returned an invalid response.")
+        raise TypeError("The transition function returned an invalid response.")
     return response.data

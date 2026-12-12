@@ -1,6 +1,5 @@
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Optional
 
 
 @dataclass
@@ -10,15 +9,15 @@ class NormalizedMetrics:
     platform: str
     platform_post_id: str
 
-    views: Optional[int] = None
-    reach: Optional[int] = None
-    impressions: Optional[int] = None
+    views: int | None = None
+    reach: int | None = None
+    impressions: int | None = None
 
-    likes: Optional[int] = None
-    comments: Optional[int] = None
-    shares: Optional[int] = None
+    likes: int | None = None
+    comments: int | None = None
+    shares: int | None = None
 
-    recorded_at: Optional[datetime] = None
+    recorded_at: datetime | None = None
 
     def to_dict(self):
         return {

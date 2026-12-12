@@ -1,8 +1,6 @@
 import asyncio
 
-
 from app.adapters.base import PlatformAdapter
-
 from app.analytics.ingestion import ingest_account
 
 

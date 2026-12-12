@@ -1,6 +1,5 @@
 from app.analytics.metric_model import NormalizedMetrics
 
-
 METRIC_ALIASES = {
     "views": ["views", "view_count", "viewCount"],
     "reach": ["reach", "reach_count"],
