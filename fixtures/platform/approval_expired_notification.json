@@ -1,0 +1,24 @@
+
+{
+  "id": "55555555-5555-5555-5555-555555555555",
+  "workspace_id": "44444444-4444-4444-4444-444444444444",
+  "user_id": "22222222-2222-2222-2222-222222222222",
+  "type": "approval_expired",
+  "title": "Approval request expired",
+  "body": "The approval deadline passed. You can reschedule the draft or discard it.",
+  "actions": [
+    {
+      "label": "Reschedule",
+      "to_status": "rescheduled",
+      "draft_id": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
+    },
+    {
+      "label": "Discard",
+      "to_status": "discarded",
+      "draft_id": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
+    }
+  ],
+  "entity_type": "draft",
+  "entity_id": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+  "dedupe_key": "approval-expired:bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
+}
