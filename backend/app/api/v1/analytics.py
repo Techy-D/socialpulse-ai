@@ -1,17 +1,24 @@
+import logging
 from datetime import date
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 from uuid import UUID
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi.concurrency import run_in_threadpool
 from postgrest.exceptions import APIError
 from pydantic import BaseModel
 
-from app.analytics.posting_habits import calculate_posting_habits, parse_timestamp
-from app.analytics.posting_time_analysis import analyze_posting_times
+from app.analytics.posting_habits import PostingHabits, calculate_posting_habits, parse_timestamp
+from app.analytics.posting_time_analysis import PostingTimeAnalysis, analyze_posting_times
+from app.analytics.strategy_analysis import StrategyAnalysis, analyze_strategy
 from app.core.auth import require_workspace
 from app.db.supabase_client import get_supabase_client
+from app.llm.agents.strategy_agent import generate_strategy_explanation
+from app.llm.schemas.strategy_explanation import StrategyExplanation
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/workspaces/{workspace_id}/analytics", tags=["analytics"])
 
@@ -34,6 +41,17 @@ class HabitsAnalyticsResponse(BaseModel):
     period_end: date | None = None
     posting_habits: dict[str, Any]
     posting_times: dict[str, Any]
+
+
+class StrategyAnalyticsResponse(BaseModel):
+    workspace_id: UUID
+    timezone: str
+    period_start: date | None = None
+    period_end: date | None = None
+    analysis: StrategyAnalysis
+    # "unavailable" means generation or validation failed; explanation is null.
+    explanation_status: Literal["ok", "unavailable"]
+    explanation: StrategyExplanation | None = None
 
 
 def _resolve_timezone(name: str) -> ZoneInfo:
@@ -96,15 +114,14 @@ def _in_period(row: dict, start: date | None, end: date | None, tz: ZoneInfo) ->
     return (start is None or local >= start) and (end is None or local <= end)
 
 
-@router.get("/habits", response_model=HabitsAnalyticsResponse)
-def get_posting_habits(
-    workspace_id: Annotated[UUID, Depends(require_workspace)],
-    period_start: Annotated[date | None, Query()] = None,
-    period_end: Annotated[date | None, Query()] = None,
-    tz_name: Annotated[str, Query(alias="timezone", max_length=64)] = DEFAULT_TIMEZONE,
-    min_sample_size: Annotated[int, Query(ge=1)] = DEFAULT_MIN_SAMPLE_SIZE,
-):
-    """Posting habits and best posting times for the workspace's published posts.
+def _compute_analytics(
+    workspace_id: UUID,
+    period_start: date | None,
+    period_end: date | None,
+    tz_name: str,
+    min_sample_size: int,
+) -> tuple[PostingHabits, PostingTimeAnalysis]:
+    """Validate, load and analyse the workspace's posts.
 
     Ownership comes from social_accounts.workspace_id: posts are only ever read
     for this workspace's account ids. Both analyses receive the same rows,
@@ -139,6 +156,21 @@ def get_posting_habits(
 
     habits = calculate_posting_habits(rows, period_start=period_start, period_end=period_end, tz=tz)
     times = analyze_posting_times(rows, tz=tz, min_sample_size=min_sample_size)
+    return habits, times
+
+
+@router.get("/habits", response_model=HabitsAnalyticsResponse)
+def get_posting_habits(
+    workspace_id: Annotated[UUID, Depends(require_workspace)],
+    period_start: Annotated[date | None, Query()] = None,
+    period_end: Annotated[date | None, Query()] = None,
+    tz_name: Annotated[str, Query(alias="timezone", max_length=64)] = DEFAULT_TIMEZONE,
+    min_sample_size: Annotated[int, Query(ge=1)] = DEFAULT_MIN_SAMPLE_SIZE,
+):
+    """Posting habits and best posting times for the workspace's published posts."""
+    habits, times = _compute_analytics(
+        workspace_id, period_start, period_end, tz_name, min_sample_size
+    )
 
     return HabitsAnalyticsResponse(
         workspace_id=workspace_id,
@@ -147,4 +179,41 @@ def get_posting_habits(
         period_end=habits.period_end,
         posting_habits=habits.to_dict(),
         posting_times=times.to_dict(),
+    )
+
+
+@router.get("/strategy", response_model=StrategyAnalyticsResponse)
+async def get_posting_strategy(
+    workspace_id: Annotated[UUID, Depends(require_workspace)],
+    period_start: Annotated[date | None, Query()] = None,
+    period_end: Annotated[date | None, Query()] = None,
+    tz_name: Annotated[str, Query(alias="timezone", max_length=64)] = DEFAULT_TIMEZONE,
+    min_sample_size: Annotated[int, Query(ge=1)] = DEFAULT_MIN_SAMPLE_SIZE,
+):
+    """Evidence-backed strategy analysis, with an LLM explanation if available."""
+    # The database client is blocking, so keep it off the event loop.
+    habits, times = await run_in_threadpool(
+        _compute_analytics, workspace_id, period_start, period_end, tz_name, min_sample_size
+    )
+    analysis = analyze_strategy(habits, times)
+
+    explanation = None
+    try:
+        explanation = await generate_strategy_explanation(analysis)
+    except Exception as exc:  # noqa: BLE001 - any LLM failure must not hide the analysis
+        # Log only the type: messages can carry provider details or model output.
+        logger.warning(
+            "Strategy explanation failed (%s) for workspace %s",
+            type(exc).__name__,
+            workspace_id,
+        )
+
+    return StrategyAnalyticsResponse(
+        workspace_id=workspace_id,
+        timezone=tz_name,
+        period_start=habits.period_start,
+        period_end=habits.period_end,
+        analysis=analysis,
+        explanation_status="unavailable" if explanation is None else "ok",
+        explanation=explanation,
     )
