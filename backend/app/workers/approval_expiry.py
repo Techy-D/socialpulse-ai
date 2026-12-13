@@ -1,4 +1,3 @@
-
 """Background task for expiring overdue approval requests."""
 
 from __future__ import annotations
@@ -80,11 +79,7 @@ def check_overdue_approvals() -> dict[str, int]:
             continue
 
         user_response = (
-            client.table("users")
-            .select("email")
-            .eq("id", user_id)
-            .maybe_single()
-            .execute()
+            client.table("users").select("email").eq("id", user_id).maybe_single().execute()
         )
 
         user = user_response.data or {}

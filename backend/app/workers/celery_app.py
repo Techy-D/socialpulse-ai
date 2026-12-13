@@ -11,9 +11,7 @@ from app.core.config import settings
 DISPATCH_TASK_NAME = "app.workers.youtube_sync.dispatch_youtube_syncs"
 SYNC_TASK_NAME = "app.workers.youtube_sync.sync_youtube_account"
 
-APPROVAL_EXPIRY_TASK_NAME = (
-    "app.workers.approval_expiry.check_overdue_approvals"
-)
+APPROVAL_EXPIRY_TASK_NAME = "app.workers.approval_expiry.check_overdue_approvals"
 
 _CERT_REQS = {
     "required": ssl.CERT_REQUIRED,

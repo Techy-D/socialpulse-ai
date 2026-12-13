@@ -9,6 +9,11 @@ from postgrest.exceptions import APIError
 from app.api.v1 import analytics as analytics_api
 from app.core import auth as auth_module
 from app.core.auth import get_current_user
+from app.llm.schemas.strategy_explanation import (
+    ActionExplanation,
+    FindingExplanation,
+    StrategyExplanation,
+)
 from app.main import app
 
 WS_A = "11111111-1111-1111-1111-111111111111"
@@ -679,3 +684,207 @@ def test_response_is_json_serializable_and_exposes_no_internal_fields(client, db
                 yield from keys(item)
 
     assert {"content", "access_token"}.isdisjoint(keys(body))
+
+
+# --- 16. Strategy endpoint -------------------------------------------------------
+
+STRATEGY_RESPONSE_KEYS = {
+    "workspace_id",
+    "timezone",
+    "period_start",
+    "period_end",
+    "analysis",
+    "explanation_status",
+    "explanation",
+}
+# Three complete Monday-to-Sunday weeks.
+STRATEGY_PERIOD = {"period_start": "2026-11-02", "period_end": "2026-11-22"}
+
+
+def _get_strategy(client, workspace_id=WS_A, **params):
+    return client.get(f"/api/v1/workspaces/{workspace_id}/analytics/strategy", params=params)
+
+
+def _explanation_for(analysis):
+    data = analysis.to_dict()
+    return StrategyExplanation(
+        summary="Mocked summary.",
+        findings=[
+            FindingExplanation(finding_id=finding["id"], explanation="Mocked finding.")
+            for group in ("strengths", "weaknesses")
+            for finding in data[group]
+        ],
+        actions=[
+            ActionExplanation(action_id=action["id"], explanation="Mocked action.")
+            for action in data["actions"]
+        ],
+    ).check_against(data)
+
+
+def _mock_agent(monkeypatch, error=None):
+    """Replace the strategy agent; returns the analyses it was called with."""
+    calls = []
+
+    async def fake_generate(analysis):
+        calls.append(analysis)
+        if error is not None:
+            raise error
+        return _explanation_for(analysis)
+
+    monkeypatch.setattr(analytics_api, "generate_strategy_explanation", fake_generate)
+    return calls
+
+
+def _as_json(analysis):
+    return json.loads(json.dumps(analysis.to_dict()))
+
+
+def _strategy_rows():
+    """Week 1: three 04:00Z posts. Week 2: none. Week 3: three 14:00Z posts."""
+    return [
+        _post(
+            f"s{day}",
+            ACC_YT_A,
+            f"2026-11-{day:02d}T{hour:02d}:00:00+00:00",
+            [_snapshot(views=100, likes=likes)],
+        )
+        for days, hour, likes in (((2, 3, 4), 4, 10), ((16, 17, 18), 14, 5))
+        for day in days
+    ]
+
+
+def test_strategy_returns_full_analysis_and_explanation(client, db, monkeypatch):
+    calls = _mock_agent(monkeypatch)
+    db.tables["posts"] = _strategy_rows()
+
+    response = _get_strategy(client, **STRATEGY_PERIOD)
+
+    assert response.status_code == 200
+    body = response.json()
+    assert set(body) == STRATEGY_RESPONSE_KEYS
+    assert body["workspace_id"] == WS_A
+    assert body["timezone"] == "Asia/Kolkata"
+    assert {key: body[key] for key in STRATEGY_PERIOD} == STRATEGY_PERIOD
+
+    [analysis] = calls
+    assert body["analysis"] == _as_json(analysis)
+    assert body["analysis"]["status"] == "ok"
+    assert [f["id"] for f in body["analysis"]["strengths"]] == [
+        "strength.weekly_volume_up",
+        "strength.leading_posting_hour.youtube.views",
+    ]
+    assert [f["id"] for f in body["analysis"]["weaknesses"]] == ["weakness.inactive_weeks"]
+    assert [(a["id"], a["rank"]) for a in body["analysis"]["actions"]] == [
+        ("action.fill_inactive_weeks", 1),
+        ("action.test_posting_hour.youtube.views", 2),
+    ]
+    assert body["analysis"]["limitations"]
+    assert all(a["evidence"] for a in body["analysis"]["actions"])
+
+    assert body["explanation_status"] == "ok"
+    assert body["explanation"] == _explanation_for(analysis).model_dump()
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        RuntimeError("provider key sb_secret_123 rejected"),
+        ValueError("invalid output containing sb_secret_123"),
+    ],
+)
+def test_strategy_llm_failure_keeps_the_analysis(client, db, monkeypatch, caplog, error):
+    calls = _mock_agent(monkeypatch, error=error)
+    db.tables["posts"] = _strategy_rows()
+
+    response = _get_strategy(client, **STRATEGY_PERIOD)
+
+    assert response.status_code == 200
+    body = response.json()
+    [analysis] = calls
+    assert body["analysis"] == _as_json(analysis)
+    assert body["analysis"]["actions"]
+    assert body["explanation_status"] == "unavailable"
+    assert body["explanation"] is None
+    assert type(error).__name__ in caplog.text
+    assert "sb_secret_123" not in response.text
+    assert "sb_secret_123" not in caplog.text
+
+
+def test_strategy_non_member_is_rejected_without_data_or_llm_access(client, db, monkeypatch):
+    calls = _mock_agent(monkeypatch)
+
+    response = _get_strategy(client, workspace_id=WS_B)
+
+    assert response.status_code == 403
+    assert db.calls == []
+    assert calls == []
+
+
+def test_strategy_never_includes_another_workspaces_posts(client, db, monkeypatch):
+    calls = _mock_agent(monkeypatch)
+    db.ignore_in_filter = True  # simulate a query that failed to restrict rows
+    db.tables["posts"] = [
+        _rated("a1", ACC_YT_A, 1, 10),
+        _rated("b1", ACC_TT_B, 1, 90, hour=20),
+        _rated("b2", ACC_TT_B, 2, 90, hour=20),
+    ]
+
+    response = _get_strategy(client, min_sample_size=1)
+
+    assert response.status_code == 200
+    assert "tiktok" not in response.text
+    assert "tiktok" not in json.dumps(_as_json(calls[0]))
+    [limitation] = [
+        item
+        for item in response.json()["analysis"]["limitations"]
+        if item["code"] == "habits_not_split_by_platform"
+    ]
+    assert limitation["evidence"][0]["value"] == 1  # only workspace A's post
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"timezone": "Mars/Olympus"},
+        {"period_start": "2026-12-10", "period_end": "2026-12-01"},
+        {"min_sample_size": "0"},
+        {"min_sample_size": "x"},
+    ],
+)
+def test_strategy_invalid_parameters_are_rejected(client, db, monkeypatch, params):
+    calls = _mock_agent(monkeypatch)
+
+    response = _get_strategy(client, **params)
+
+    assert response.status_code == 422
+    assert db.calls == []
+    assert calls == []
+
+
+def test_strategy_response_is_json_safe_and_exposes_no_internal_fields(client, db, monkeypatch):
+    _mock_agent(monkeypatch)
+    rows = _strategy_rows()
+    rows[0] |= {"content": "private caption", "access_token": "tok-post"}
+    db.tables["posts"] = rows
+
+    response = _get_strategy(client, **STRATEGY_PERIOD)
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("application/json")
+    body = json.loads(response.text)
+    json.dumps(body, allow_nan=False)
+
+    for leaked in ("private caption", "tok-post", "tok-a1", "tok-a2", ACC_YT_A, ACC_IG_A):
+        assert leaked not in response.text
+
+    def keys(node):
+        if isinstance(node, dict):
+            for key, value in node.items():
+                yield key
+                yield from keys(value)
+        elif isinstance(node, list):
+            for item in node:
+                yield from keys(item)
+
+    forbidden = {"content", "access_token", "post_metrics", "social_account_id"}
+    assert forbidden.isdisjoint(keys(body))
