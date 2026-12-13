@@ -460,3 +460,93 @@ service-role Supabase client after independently checking the user's workspace a
   trusted publishing workers or authorized lifecycle operations.
 - Database-level transition behavior must be verified against the applied migration
   and Supabase database, in addition to the mocked Python API/service tests.
+
+
+---
+
+# Day 7: Approval expiry and missed-deadline recovery
+
+## Components
+
+| Piece | Location |
+|---|---|
+| Approval expiry worker | `backend/app/workers/approval_expiry.py` |
+| Celery application and schedule | `backend/app/workers/celery_app.py` |
+| Atomic expiry database function | `public.expire_overdue_approvals(integer)` |
+| Deadline trigger | `public.set_approval_deadline()` |
+| Database migration | `supabase/migrations/0013_missed_approval_detection.sql` |
+| Notification fixture | `fixtures/platform/approval_expired_notification.json` |
+| Worker tests | `backend/tests/test_approval_expiry.py` |
+
+## Approval deadlines
+
+New pending approval records receive a default deadline of 24 hours after insertion when `deadline_at` is NULL.
+
+An explicitly supplied deadline is preserved.
+
+The deadline trigger runs before INSERT. It does not automatically change deadlines on existing approval records.
+
+## Expiry processing
+
+The database function:
+
+`public.expire_overdue_approvals(p_limit integer DEFAULT 100)`
+
+is the authoritative expiry operation.
+
+- Accepts a batch limit between 1 and 500.
+- Selects pending approvals whose deadlines have passed.
+- Locks the draft before locking the approval, matching the draft transition lock order.
+- Rechecks the approval decision and deadline after obtaining locks.
+- Expires only approvals whose draft is still `awaiting_approval`.
+- Records `decided_at` and the comment `Approval deadline expired`.
+- Creates an `approval_expired` notification for the original requester.
+- Uses a stable deduplication key: `approval-expired:<approval_id>`.
+- Is executable by `service_role`, not ordinary authenticated users.
+
+The RPC returns newly inserted notification details:
+`notification_id`, `workspace_id`, `user_id`, `draft_id`, `title`, `body`, and `actions`.
+
+## Notification actions
+
+The expiry notification offers two actions:
+
+| Label | Target draft status |
+|---|---|
+| Reschedule | `rescheduled` |
+| Discard | `discarded` |
+
+These are action metadata, not automatic transitions. A user action must still go through the authorized draft transition API.
+
+An expired approval never grants permission to publish a draft.
+
+## Background worker
+
+The Celery task is:
+
+`app.workers.approval_expiry.check_overdue_approvals`
+
+It runs every 300 seconds (5 minutes).
+
+Each run:
+
+1. Calls the expiry RPC with a batch size of 100.
+2. Fetches up to 100 most recent `approval_expired` notifications.
+3. Combines existing notifications with newly returned RPC notifications.
+4. Looks up the requester's email address.
+5. Sends or retries email through `send_notification_email`.
+6. Counts sent, failed, and skipped email attempts.
+
+The worker does not publish drafts or directly change draft statuses.
+
+The email service uses `notification_deliveries` to prevent resending deliveries already marked `sent`. Pending and failed deliveries can be retried.
+
+## Recovery and limitations
+
+Fetching existing expiry notifications allows the worker to recover notifications created during an earlier run when that run did not complete email delivery.
+
+The recovery query is bounded to the 100 most recent expiry notifications per run. Older notifications outside that batch may need a later run to be retried.
+
+The expiry RPC skips approvals without a `requested_by` user. Such approvals remain pending and require data correction or a separate recovery process.
+
+The current email idempotency implementation can still send a duplicate if the email provider accepts a request but the application records an ambiguous network failure and retries with a new idempotency key.
