@@ -1,0 +1,150 @@
+from datetime import date
+from typing import Annotated, Any
+from uuid import UUID
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+import httpx
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from postgrest.exceptions import APIError
+from pydantic import BaseModel
+
+from app.analytics.posting_habits import calculate_posting_habits, parse_timestamp
+from app.analytics.posting_time_analysis import analyze_posting_times
+from app.core.auth import require_workspace
+from app.db.supabase_client import get_supabase_client
+
+router = APIRouter(prefix="/workspaces/{workspace_id}/analytics", tags=["analytics"])
+
+DEFAULT_TIMEZONE = "Asia/Kolkata"
+DEFAULT_MIN_SAMPLE_SIZE = 3
+# PostgREST caps a single response (1000 rows by default), so posts are paged.
+POSTS_PAGE_SIZE = 1000
+
+_POST_COLUMNS = (
+    "id,social_account_id,post_type,status,published_at,"
+    "post_metrics(recorded_at,views,likes,comments,shares,reach,impressions)"
+)
+
+
+class HabitsAnalyticsResponse(BaseModel):
+    workspace_id: UUID
+    timezone: str
+    # Resolved period: explicit bounds, else inferred from the analysed posts.
+    period_start: date | None = None
+    period_end: date | None = None
+    posting_habits: dict[str, Any]
+    posting_times: dict[str, Any]
+
+
+def _resolve_timezone(name: str) -> ZoneInfo:
+    try:
+        return ZoneInfo(name)
+    except (ZoneInfoNotFoundError, ValueError, OSError) as exc:
+        raise HTTPException(
+            status_code=422,
+            detail="Invalid timezone. Use an IANA name such as Asia/Kolkata.",
+        ) from exc
+
+
+def _load_accounts(client, workspace_id: UUID) -> dict[str, str | None]:
+    """Map account id -> platform for this workspace only."""
+    rows = (
+        client.table("social_accounts")
+        .select("id,platform")
+        .eq("workspace_id", str(workspace_id))
+        .execute()
+        .data
+    ) or []
+    return {
+        str(row["id"]): row.get("platform")
+        for row in rows
+        if isinstance(row, dict) and row.get("id")
+    }
+
+
+def _load_posts(client, account_ids: list[str]) -> list[dict]:
+    posts: list[dict] = []
+    start = 0
+    while True:
+        page = (
+            client.table("posts")
+            .select(_POST_COLUMNS)
+            .in_("social_account_id", account_ids)
+            # Stable order so pages never repeat or skip rows.
+            .order("id")
+            .range(start, start + POSTS_PAGE_SIZE - 1)
+            .execute()
+            .data
+        ) or []
+        posts.extend(page)
+        if len(page) < POSTS_PAGE_SIZE:
+            return posts
+        start += POSTS_PAGE_SIZE
+
+
+def _in_period(row: dict, start: date | None, end: date | None, tz: ZoneInfo) -> bool:
+    """Inclusive check on the local calendar date of published_at."""
+    if start is None and end is None:
+        return True
+    published = parse_timestamp(row.get("published_at"))
+    if published is None:
+        return False
+    try:
+        local = published.astimezone(tz).date()
+    except (OverflowError, ValueError):
+        return False
+    return (start is None or local >= start) and (end is None or local <= end)
+
+
+@router.get("/habits", response_model=HabitsAnalyticsResponse)
+def get_posting_habits(
+    workspace_id: Annotated[UUID, Depends(require_workspace)],
+    period_start: Annotated[date | None, Query()] = None,
+    period_end: Annotated[date | None, Query()] = None,
+    tz_name: Annotated[str, Query(alias="timezone", max_length=64)] = DEFAULT_TIMEZONE,
+    min_sample_size: Annotated[int, Query(ge=1)] = DEFAULT_MIN_SAMPLE_SIZE,
+):
+    """Posting habits and best posting times for the workspace's published posts.
+
+    Ownership comes from social_accounts.workspace_id: posts are only ever read
+    for this workspace's account ids. Both analyses receive the same rows,
+    already filtered to the requested period.
+    """
+    tz = _resolve_timezone(tz_name)
+    if period_start and period_end and period_start > period_end:
+        raise HTTPException(
+            status_code=422,
+            detail="period_start must not be after period_end.",
+        )
+
+    try:
+        client = get_supabase_client()
+        platforms = _load_accounts(client, workspace_id)
+        posts = _load_posts(client, list(platforms)) if platforms else []
+    except (RuntimeError, APIError, httpx.HTTPError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Could not load posting analytics.",
+        ) from exc
+
+    rows = []
+    for post in posts:
+        if not isinstance(post, dict):
+            continue
+        account_id = str(post.get("social_account_id"))
+        # Defence in depth: never analyse a post outside this workspace's accounts.
+        if account_id not in platforms or not _in_period(post, period_start, period_end, tz):
+            continue
+        rows.append({**post, "platform": platforms[account_id]})
+
+    habits = calculate_posting_habits(rows, period_start=period_start, period_end=period_end, tz=tz)
+    times = analyze_posting_times(rows, tz=tz, min_sample_size=min_sample_size)
+
+    return HabitsAnalyticsResponse(
+        workspace_id=workspace_id,
+        timezone=tz_name,
+        period_start=habits.period_start,
+        period_end=habits.period_end,
+        posting_habits=habits.to_dict(),
+        posting_times=times.to_dict(),
+    )
