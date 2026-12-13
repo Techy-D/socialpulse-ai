@@ -1,0 +1,65 @@
+{
+  "platform": "linkedin",
+  "posts": [
+    {
+      "id": "247e761e-0a34-5cc9-a86a-ad2095fd9ff3",
+      "social_account_id": "9fda8b35-5354-5e47-a3ff-cafb4728e2c1",
+      "content": "A product launch is a chance to listen and learn. Meet Northstar Organics's aloe vera face wash, developed with a gentle cleansing routine in mind.",
+      "post_type": "text",
+      "status": "published",
+      "published_at": "2026-12-02T10:00:00+00:00",
+      "platform": "linkedin",
+      "account_name": "Northstar Organics Linkedin"
+    }
+  ],
+  "metrics": {
+    "247e761e-0a34-5cc9-a86a-ad2095fd9ff3": {
+      "id": "6e6e5e6a-1e41-56ea-b326-b4dcec9cea41",
+      "views": 19158,
+      "likes": 437,
+      "comments": 10,
+      "shares": 192,
+      "reach": 6263,
+      "impressions": 18969,
+      "recorded_at": "2026-12-03T10:00:00+00:00"
+    }
+  },
+  "comments": [
+    {
+      "id": "7d27bca1-9d74-5043-bb6e-c76b0d08e6a2",
+      "workspace_id": "34332c72-5d55-5621-8766-630eac224b29",
+      "post_id": "247e761e-0a34-5cc9-a86a-ad2095fd9ff3",
+      "source_platform": "linkedin",
+      "external_feedback_id": "demo-1-2-0",
+      "author_name": "Community member 1",
+      "content": "Is the aloe face wash suitable for use as part of a morning routine?",
+      "feedback_created_at": "2026-12-02T11:00:00+00:00",
+      "sentiment": {
+        "id": "451ef084-6963-50bf-ac4d-5cf527f1268d",
+        "feedback_id": "7d27bca1-9d74-5043-bb6e-c76b0d08e6a2",
+        "sentiment_label": "neutral",
+        "sentiment_score": 0.61,
+        "language": "en",
+        "model_name": "demo-seed-v1"
+      }
+    },
+    {
+      "id": "a8052ce6-3899-5ab3-9f03-00b4bd223591",
+      "workspace_id": "34332c72-5d55-5621-8766-630eac224b29",
+      "post_id": "247e761e-0a34-5cc9-a86a-ad2095fd9ff3",
+      "source_platform": "linkedin",
+      "external_feedback_id": "demo-1-2-1",
+      "author_name": "Community member 2",
+      "content": "इसे इस्तेमाल करने के निर्देश समझना थोड़ा मुश्किल था।",
+      "feedback_created_at": "2026-12-02T12:00:00+00:00",
+      "sentiment": {
+        "id": "ad315110-7911-591d-8353-ac0ccdb5dcd2",
+        "feedback_id": "a8052ce6-3899-5ab3-9f03-00b4bd223591",
+        "sentiment_label": "negative",
+        "sentiment_score": 0.89,
+        "language": "hi",
+        "model_name": "demo-seed-v1"
+      }
+    }
+  ]
+}
