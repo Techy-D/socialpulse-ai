@@ -1,5 +1,4 @@
-﻿"""Mock adapter for Instagram."""
-
+"""Mock adapter for Instagram."""
 
 from app.adapters.mock.base import MockPlatformAdapter
 

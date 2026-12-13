@@ -1,4 +1,4 @@
-﻿"""Mock adapter for LinkedIn."""
+"""Mock adapter for LinkedIn."""
 
 from app.adapters.mock.base import MockPlatformAdapter
 

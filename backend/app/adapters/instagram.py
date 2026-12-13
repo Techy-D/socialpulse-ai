@@ -157,9 +157,7 @@ class InstagramAdapter(PlatformAdapter):
 
         for _ in range(_MAX_PAGES):
             params: dict[str, str | int] = {
-                "fields": (
-                    "id,caption,media_type,media_url,permalink,timestamp,username"
-                ),
+                "fields": ("id,caption,media_type,media_url,permalink,timestamp,username"),
                 "limit": min(100, limit - len(posts)),
             }
             if after:
@@ -247,15 +245,17 @@ class InstagramAdapter(PlatformAdapter):
                 if not isinstance(comment_id, str) or not isinstance(text, str):
                     continue
 
-                comments.append({
-                    "id": comment_id,
-                    "post_id": post_id,
-                    "text": text,
-                    "content": text,
-                    "author_name": item.get("username"),
-                    "published_at": item.get("timestamp"),
-                    "likes": item.get("like_count"),
-                })
+                comments.append(
+                    {
+                        "id": comment_id,
+                        "post_id": post_id,
+                        "text": text,
+                        "content": text,
+                        "author_name": item.get("username"),
+                        "published_at": item.get("timestamp"),
+                        "likes": item.get("like_count"),
+                    }
+                )
 
                 if len(comments) >= limit:
                     return comments

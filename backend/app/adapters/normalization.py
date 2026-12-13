@@ -1,4 +1,4 @@
-﻿"""Normalize platform adapter responses into a shared SocialPulse format."""
+"""Normalize platform adapter responses into a shared SocialPulse format."""
 
 from __future__ import annotations
 

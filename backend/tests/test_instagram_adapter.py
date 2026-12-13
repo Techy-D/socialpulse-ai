@@ -1,4 +1,4 @@
-﻿"""Tests for the real Instagram Graph API adapter."""
+"""Tests for the real Instagram Graph API adapter."""
 
 import asyncio
 
@@ -97,9 +97,7 @@ def test_fetch_comments_normalizes_api_payload():
         )
 
     adapter = make_adapter(handler)
-    comments = asyncio.run(
-        adapter.fetch_comments("test-token", "post-1")
-    )
+    comments = asyncio.run(adapter.fetch_comments("test-token", "post-1"))
 
     assert comments[0]["text"] == "Nice!"
     assert comments[0]["post_id"] == "post-1"
@@ -128,9 +126,7 @@ def test_missing_permission_raises_permission_error():
 
 
 def test_metrics_and_publishing_are_explicitly_unsupported():
-    adapter = make_adapter(
-        lambda request: httpx.Response(200, json={"data": []})
-    )
+    adapter = make_adapter(lambda request: httpx.Response(200, json={"data": []}))
 
     with pytest.raises(UnsupportedOperationError):
         asyncio.run(adapter.fetch_metrics("test-token", ["post-1"]))
