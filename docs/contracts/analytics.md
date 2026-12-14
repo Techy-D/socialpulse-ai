@@ -1114,7 +1114,6 @@ Implementation references:
 - `backend/app/api/v1/analytics.py`
 
 ---
-
 # Part 3: Account Performance Baselines and Comparable Groups
 
 ## 1. Overview
