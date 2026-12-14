@@ -1340,3 +1340,181 @@ When comparable data is insufficient, the endpoint returns an insufficient-data 
 A representative response is available at:
 
 `fixtures/analytics/post_diagnosis.json`
+## Dashboard overview
+
+### Endpoint
+
+`GET /api/v1/workspaces/{workspace_id}/dashboard/overview`
+
+Returns a workspace-level summary and separate performance results for each platform. The endpoint does not combine incomparable platform metrics into a single workspace-wide performance total.
+
+### Query parameters
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `period_start` | Date, optional | `null` | Inclusive start date in the requested timezone. |
+| `period_end` | Date, optional | `null` | Inclusive end date in the requested timezone. |
+| `timezone` | IANA timezone string | `Asia/Kolkata` | Timezone used to interpret publication dates and trend buckets. |
+| `platform` | String, optional | `null` | Restricts results to one platform. Values are trimmed and lower-cased. |
+
+When both period bounds are omitted, the available eligible publication history is analysed. When one bound is omitted, the other bound is applied while the calculation layer resolves the available period.
+
+The response contains the resolved `period_start` and `period_end`.
+
+The current HTTP endpoint uses weekly trend granularity. The internal pure calculation engine supports both `day` and `week`, but the dashboard API does not currently expose a `granularity` query parameter.
+
+A blank platform filter, invalid timezone or reversed date range returns HTTP 422. An unknown platform produces an empty result rather than combining it with another platform.
+
+### Access and workspace isolation
+
+The endpoint requires authentication and workspace membership through `require_workspace`.
+
+Social accounts are loaded using the requested `workspace_id`. Posts are then loaded only for those account IDs. The endpoint also checks account ownership again before including a post in the calculation.
+
+Data belonging to another workspace must never be included, even if it appears in a database response or test fixture.
+
+Database or upstream loading failures return HTTP 503 with a generic dashboard analytics error.
+
+### Post eligibility and deduplication
+
+Only posts meeting both conditions are eligible:
+
+- Their status is `published`.
+- Their `published_at` value is a valid timestamp.
+
+Naive timestamps are interpreted as UTC. Publication dates are converted to the requested timezone before inclusive date-range filtering.
+
+Duplicate rows for the same post are deduplicated. Snapshot candidates from duplicate rows are merged before selecting the latest valid snapshot. Where duplicate rows conflict on platform attribution, the implementation applies its deterministic conflict-resolution rule.
+
+Rows without a usable platform are excluded.
+
+### Metric snapshot selection
+
+The dashboard uses the latest valid snapshot for each eligible post. Historical snapshots are not added together.
+
+Invalid snapshots do not contribute to totals or engagement calculations. If a newer snapshot is invalid, the latest earlier valid snapshot may be selected.
+
+The supported metrics are:
+
+- `views`
+- `reach`
+- `impressions`
+- `likes`
+- `comments`
+- `shares`
+
+Totals are calculated separately for each platform and metric.
+
+Each metric total contains:
+
+| Field | Meaning |
+|---|---|
+| `total` | Sum of the latest reported values for that metric. |
+| `reporting_posts` | Number of posts contributing a reported value to that total. |
+
+A metric total is `null` when no eligible post reports that metric. A genuine reported zero remains zero.
+
+`posts_with_metrics` counts eligible published posts with at least one valid metric snapshot. It does not mean that every metric is available or that the post has a usable engagement rate.
+
+**Database limitation:** Some metric columns are `NOT NULL` with a default of zero. At the storage boundary, an unavailable metric may therefore become indistinguishable from a genuine zero. The dashboard preserves missing-versus-zero information when the source data still contains that distinction, but cannot reconstruct information already lost during storage. This limitation must be considered when interpreting totals and reporting counts.
+
+Reach totals are sums of per-post reach values. They are not unique audience counts and may count the same person more than once across posts.
+
+### Engagement calculation
+
+Engagement interactions are calculated from likes, comments and shares. Missing interaction values are treated as zero for the engagement calculation.
+
+The denominator is selected independently for each post, using this precedence:
+
+1. Reach
+2. Impressions
+3. Views
+
+A denominator must be positive to be usable. Missing or zero denominator values are skipped in precedence order.
+
+A post with a valid snapshot but no usable denominator may still contribute to metric totals, but it does not contribute to an engagement rate.
+
+Rates are calculated per post. The platform-level average is the unweighted mean of eligible per-post rates, consistent with the existing posting-time analysis approach.
+
+Engagement groups remain separated by denominator source. Reach-based, impressions-based and views-based rates must not be combined or averaged together.
+
+No engagement rate is calculated by pooling metrics across different platforms.
+
+### Response structure
+
+The response contains:
+
+- `workspace_id`
+- `timezone`
+- `period_start`
+- `period_end`
+- `granularity`
+- `platform`
+- `overview`
+- `platforms`
+
+The `overview` object contains workspace-level counts and coverage information:
+
+| Field | Meaning |
+|---|---|
+| `status` | Overall calculation status. |
+| `reason` | Reason when the overview cannot provide a normal result; otherwise `null`. |
+| `published_posts` | Number of eligible published posts across the selected platforms. |
+| `active_posting_days` | Number of distinct local calendar dates containing eligible published posts. |
+| `total_days` | Number of days in the resolved period. |
+| `posts_with_metrics` | Eligible published posts with at least one valid metric snapshot. |
+| `platform_count` | Number of platforms represented in the result. |
+
+The overview does not contain pooled views, reach, impressions, interactions or engagement rates.
+
+Each item in `platforms` contains:
+
+| Field | Meaning |
+|---|---|
+| `platform` | Normalized platform name. |
+| `published_posts` | Eligible published post count for that platform. |
+| `posts_with_metrics` | Posts with at least one valid metric snapshot. |
+| `totals` | Separate metric totals and reporting-post counts. |
+| `engagement` | Engagement status, reason, analyzed-post count and denominator-specific groups. |
+| `trend` | Publication-date buckets with post counts and denominator-specific engagement groups. |
+
+Each engagement group contains `denominator_source`, `analyzed_posts` and `average_engagement_rate`.
+
+### Trends
+
+Trend buckets are based on the local publication date of eligible posts, not the date on which a metric snapshot was recorded.
+
+The current API returns weekly buckets. The internal calculation engine also supports daily buckets.
+
+Trend buckets contain:
+
+- `bucket_start`
+- `bucket_end`
+- `published_posts`
+- `engagement`
+
+Buckets with no published posts have a count of zero and an empty engagement list. They must not report a zero engagement rate when no rate was calculated.
+
+Trend rates remain separated by denominator source and platform. Historical snapshots are not summed to create a time series.
+
+### Empty and insufficient data
+
+An empty or sparse workspace must return a meaningful response rather than fabricated metrics.
+
+Examples include:
+
+- No accounts or posts: empty platform results and an appropriate no-posts reason.
+- No eligible published posts: zero published posts and an appropriate eligibility reason.
+- Published posts without valid snapshots: post counts remain available, while metric coverage is zero.
+- Valid snapshots without usable denominators: metric totals may be available, while engagement is marked insufficient.
+- A platform with no eligible data after filtering: it must not receive fabricated totals or rates.
+
+A missing metric total is represented as `null`, not as a fabricated zero. An empty engagement group is represented by an empty list.
+
+### Calculation engine
+
+The pure calculation layer is implemented in `backend/app/analytics/dashboard_overview.py`.
+
+It supports `day` and `week` trend granularities. Daily granularity is limited to resolved periods of at most 366 days. These are calculation-layer capabilities; the current HTTP endpoint exposes weekly granularity only.
+
+The calculation layer reuses the existing posting-habits and posting-time-analysis helpers for period resolution, timestamp parsing, snapshot validation and engagement calculations.
