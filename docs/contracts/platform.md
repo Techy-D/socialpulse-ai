@@ -550,3 +550,185 @@ The recovery query is bounded to the 100 most recent expiry notifications per ru
 The expiry RPC skips approvals without a `requested_by` user. Such approvals remain pending and require data correction or a separate recovery process.
 
 The current email idempotency implementation can still send a duplicate if the email provider accepts a request but the application records an ambiguous network failure and retries with a new idempotency key.
+
+---
+
+# Day 8: Publishing queue and schedule management
+
+This section describes workspace-scoped publishing queue operations, including queue listing, rescheduling, and dropping scheduled posts.
+
+## Components
+
+| Piece | Location |
+|---|---|
+| Publishing queue API | `backend/app/api/v1/publishing_queue.py` |
+| Queue service | `backend/app/services/publishing_queue.py` |
+| API tests | `backend/tests/test_publishing_queue_api.py` |
+| Service tests | `backend/tests/test_publishing_queue_service.py` |
+| Database functions | `public.reschedule_schedule`, `public.drop_scheduled_post` |
+| Database migration | `supabase/migrations/0015_reschedule_queue_operations.sql` |
+
+The API uses the authenticated user's identity and checks workspace membership. Database operations use the backend service-role client. The service-role key must never be exposed to clients.
+
+## Endpoints
+
+Paths below are relative to `/api/v1`.
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/workspaces/{workspace_id}/publishing-queue` | List workspace schedules with optional filters and pagination. |
+| POST | `/workspaces/{workspace_id}/publishing-queue/{schedule_id}/reschedule` | Change the scheduled publication time. |
+| POST | `/workspaces/{workspace_id}/publishing-queue/{schedule_id}/drop` | Discard a scheduled draft and remove its schedule rows. |
+
+All endpoints require a bearer token and workspace membership.
+
+## Queue listing
+
+`GET /workspaces/{workspace_id}/publishing-queue`
+
+Optional query parameters:
+
+| Parameter | Description |
+|---|---|
+| `start_at` | Include schedules at or after this timestamp. |
+| `end_at` | Include schedules at or before this timestamp. |
+| `social_account_id` | Filter by connected social account. |
+| `draft_status` | Filter by draft status. Allowed: `approved`, `scheduled`, `publishing`, `published`, `failed`. |
+| `limit` | Number of results (1–100, default 50). |
+| `offset` | Number of results to skip (default 0). |
+
+Timestamps must include a timezone. When both `start_at` and `end_at` are supplied, the start must not be later than the end.
+
+Results are ordered by `scheduled_at` and include the associated draft object.
+
+Example response:
+
+```json
+{
+  "workspace_id": "11111111-1111-1111-1111-111111111111",
+  "items": [
+    {
+      "id": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      "workspace_id": "11111111-1111-1111-1111-111111111111",
+      "draft_id": "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+      "social_account_id": "cccccccc-cccc-cccc-cccc-cccccccccccc",
+      "scheduled_at": "2026-12-20T10:00:00+00:00",
+      "published_at": null,
+      "attempts": 0,
+      "draft": {
+        "id": "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+        "status": "scheduled",
+        "platform": "youtube",
+        "content": "A sample scheduled post"
+      }
+    }
+  ],
+  "limit": 50,
+  "offset": 0
+}
+```
+
+The example is illustrative; optional database fields may be null.
+
+## Reschedule a scheduled post
+
+`POST /workspaces/{workspace_id}/publishing-queue/{schedule_id}/reschedule`
+
+Request:
+
+```json
+{
+  "scheduled_at": "2026-12-21T10:00:00Z"
+}
+```
+
+The timestamp must be timezone-aware and in the future.
+
+Successful response:
+
+```json
+{
+  "schedule_id": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+  "draft_id": "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+  "workspace_id": "11111111-1111-1111-1111-111111111111",
+  "previous_scheduled_at": "2026-12-20T10:00:00+00:00",
+  "scheduled_at": "2026-12-21T10:00:00+00:00",
+  "draft_status": "scheduled"
+}
+```
+
+Rules:
+
+- Only workspace owners and admins can reschedule.
+- The draft must currently have status `scheduled`.
+- Published schedules cannot be rescheduled.
+- The new time must be in the future.
+- The existing approval is preserved. Rescheduling does not create a new approval or reset its deadline.
+- The database operation locks the draft and schedule and records `schedule.rescheduled` in `audit_logs`.
+
+## Drop a scheduled post
+
+`POST /workspaces/{workspace_id}/publishing-queue/{schedule_id}/drop`
+
+Request:
+
+```json
+{
+  "comment": "Campaign postponed"
+}
+```
+
+The comment is optional and limited to 2,000 characters.
+
+Successful response:
+
+```json
+{
+  "draft_id": "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+  "workspace_id": "11111111-1111-1111-1111-111111111111",
+  "status": "discarded",
+  "transition": {
+    "draft_id": "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+    "from_status": "scheduled",
+    "to_status": "discarded"
+  }
+}
+```
+
+The `transition` object contains the result returned by the existing `transition_draft_status` database function; its exact fields depend on that function's response.
+
+Rules:
+
+- Only an unpublished schedule whose draft is currently `scheduled` can be dropped.
+- The existing lifecycle function enforces transition authorization and approval handling.
+- The draft transitions to `discarded`.
+- All schedule rows for that draft in the workspace are deleted.
+- The lifecycle transition is audited through the existing draft audit mechanism.
+
+Dropping removes schedule rows rather than retaining them as historical records. The draft transition and audit log provide the remaining record of the operation.
+
+## Error responses
+
+| HTTP status | Meaning |
+|---|---|
+| `401` | Missing or invalid authentication. |
+| `403` | Not a workspace member or insufficient database permission. |
+| `404` | Schedule or associated resource not found. |
+| `409` | Invalid operation, published schedule, non-scheduled draft, or invalid scheduling state. |
+| `422` | Invalid UUID, timestamp, query parameter, or request body. |
+| `503` | Database or workspace verification service unavailable. |
+
+Database error messages are not returned to API clients.
+
+## Database permissions and atomicity
+
+The migration installs:
+
+- `public.reschedule_schedule(uuid, uuid, timestamptz, uuid)`
+- `public.drop_scheduled_post(uuid, uuid, uuid, text)`
+
+Both functions are `SECURITY DEFINER` with a restricted search path. Execution is revoked from `PUBLIC`, `anon`, and `authenticated`, and granted to `service_role`.
+
+Rescheduling locks the associated draft and schedule, updates the scheduled time, and inserts an audit log entry in one transaction.
+
+Dropping delegates the draft transition to `public
