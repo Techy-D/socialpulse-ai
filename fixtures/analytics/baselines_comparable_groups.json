@@ -1,0 +1,61 @@
+
+{
+  "description": "Sample posts for account-level comparable-group baseline testing",
+  "minimum_group_size": 3,
+  "posts": [
+    {
+      "id": "post-1",
+      "account_id": "account-1",
+      "platform": "instagram",
+      "format": "image",
+      "topic": "education",
+      "published_at": "2026-12-10T09:00:00",
+      "views": 10
+    },
+    {
+      "id": "post-2",
+      "account_id": "account-1",
+      "platform": "instagram",
+      "format": "image",
+      "topic": "education",
+      "published_at": "2026-12-10T10:00:00",
+      "views": 20
+    },
+    {
+      "id": "post-3",
+      "account_id": "account-1",
+      "platform": "instagram",
+      "format": "image",
+      "topic": "education",
+      "published_at": "2026-12-10T11:00:00",
+      "views": 30
+    },
+    {
+      "id": "post-4",
+      "account_id": "account-1",
+      "platform": "instagram",
+      "format": "image",
+      "topic": "education",
+      "published_at": "2026-12-10T09:30:00",
+      "views": 40
+    },
+    {
+      "id": "post-5",
+      "account_id": "account-1",
+      "platform": "instagram",
+      "format": "image",
+      "topic": "education",
+      "published_at": "2026-12-10T10:30:00",
+      "views": 50
+    }
+  ],
+  "expected_views_baseline": {
+    "sample_size": 5,
+    "mean": 30,
+    "median": 30,
+    "std_dev": 14.1421356237,
+    "p25": 20,
+    "p75": 40,
+    "p90": 46
+  }
+}

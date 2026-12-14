@@ -1112,3 +1112,172 @@ Implementation references:
 - `backend/app/llm/schemas/strategy_explanation.py`
 - `backend/app/llm/agents/strategy_agent.py`
 - `backend/app/api/v1/analytics.py`
+
+---
+# Part 3: Account Performance Baselines and Comparable Groups
+
+## 1. Overview
+
+The baseline module calculates account-level performance benchmarks and evaluates individual posts against comparable posts.
+
+
+Implementation:
+- `backend/app/analytics/baselines.py`
+- `backend/tests/test_baselines.py`
+- `fixtures/analytics/baselines_comparable_groups.json`
+
+The module uses pandas for grouping and statistical calculations.
+
+## 2. Comparable Group Definition
+
+Posts are compared only when they share all five attributes:
+
+| Field | Description |
+|---|---|
+| account_id | Social account identifier |
+| platform | Social media platform |
+| format | Content format or post type |
+| topic | Post topic |
+| time_bucket | Publication time category |
+
+Time buckets:
+- Morning: 05:00–11:59
+- Afternoon: 12:00–16:59
+- Evening: 17:00–20:59
+- Night: 21:00–04:59
+
+An explicit `time_bucket` takes precedence over deriving it from `published_at`.
+
+## 3. Supported Metrics
+
+The module calculates baselines for:
+
+- Views
+- Reach
+- Impressions
+- Likes
+- Comments
+- Shares
+
+Only finite, non-negative numeric values are accepted. Missing or invalid metrics are excluded from that metric's calculation.
+
+## 4. Statistical Calculations
+
+For each comparable group and metric, the module calculates:
+
+| Statistic | Description |
+|---|---|
+| Mean | Arithmetic average |
+| Median | Middle value |
+| Standard deviation | Population standard deviation |
+| P25 | 25th percentile |
+| P75 | 75th percentile |
+| P90 | 90th percentile |
+
+Percentiles use pandas' default linear interpolation.
+
+## 5. Individual Post Scoring
+
+Each eligible post receives:
+
+- Metric value
+- Percentile rank
+- Z-score
+- Performance flag
+
+Classification rules:
+
+| Condition | Flag |
+|---|---|
+| Percentile >= 90 OR z-score >= 2 | unusually_strong |
+| Percentile <= 10 OR z-score <= -2 | unusually_weak |
+| Otherwise | typical |
+
+Percentile ranks use pandas average ranking for tied values.
+
+When the standard deviation is zero, the z-score is set to zero.
+
+## 6. Minimum Sample Size
+
+The default minimum group size is 3.
+
+If a group or individual metric has fewer valid observations than the configured minimum:
+- The status is `insufficient_data`.
+- The metric is not scored.
+- Individual post flags are `not_scored`.
+
+## 7. Function Contract
+
+### `prepare_posts(posts)`
+
+Converts input post records into a normalized pandas DataFrame.
+
+### `calculate_baselines(posts, min_group_size=3)`
+
+Calculates comparable-group statistics and individual post scores.
+
+Returns:
+- Overall status
+- Reason
+- Minimum group size
+- Comparable groups
+- Group-level metric statistics
+- Individual post scores
+
+## 8. Example Response
+
+```json
+{
+  "status": "ok",
+  "reason": null,
+  "minimum_group_size": 3,
+  "groups": [
+    {
+      "account_id": "account-1",
+      "platform": "instagram",
+      "format": "image",
+      "topic": "education",
+      "time_bucket": "morning",
+      "sample_size": 5,
+      "status": "ok",
+      "metrics": {
+        "views": {
+          "status": "ok",
+          "sample_size": 5,
+          "mean": 30.0,
+          "median": 30.0,
+          "std_dev": 14.1421356237,
+          "p25": 20.0,
+          "p75": 40.0,
+          "p90": 46.0
+        }
+      },
+      "posts": [
+        {
+          "post_id": "post-1",
+          "scores": {
+            "views": {
+              "status": "ok",
+              "value": 10.0,
+              "percentile": 20.0,
+              "z_score": -1.41,
+              "flag": "typical"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
+```
+
+The example illustrates the response structure. Other metrics are returned when sufficient valid data is available.
+
+## 9. Limitations
+
+- Small comparable groups can produce unstable benchmarks.
+- Percentile ranks describe relative position within the available sample.
+- A strong or weak flag does not establish why a post performed that way.
+- Time buckets use the timestamp's own hour; account-timezone conversion is not currently performed.
+- Missing metrics are excluded rather than treated as zero.
+- Topic quality depends on the topic labels supplied by the caller.

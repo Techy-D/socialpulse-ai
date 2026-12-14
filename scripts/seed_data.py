@@ -66,9 +66,6 @@ def scope_workspace_data(
 
 
 def main() -> None:
-    from backend.app.db.safe_reload import safe_reload_workspace
-    from backend.app.db.supabase_client import get_supabase_client
-
     owner_id = os.getenv("DEMO_OWNER_USER_ID", "").strip()
     if not owner_id:
         raise RuntimeError(
