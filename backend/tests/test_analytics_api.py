@@ -888,3 +888,110 @@ def test_strategy_response_is_json_safe_and_exposes_no_internal_fields(client, d
 
     forbidden = {"content", "access_token", "post_metrics", "social_account_id"}
     assert forbidden.isdisjoint(keys(body))
+
+
+# --- Post Diagnosis API ----------------------------------------------------------
+
+DIAGNOSIS_POST = "cccccccc-0000-0000-0000-000000000001"
+DIAGNOSIS_PEER_1 = "cccccccc-0000-0000-0000-000000000002"
+DIAGNOSIS_PEER_2 = "cccccccc-0000-0000-0000-000000000003"
+DIAGNOSIS_PEER_3 = "cccccccc-0000-0000-0000-000000000004"
+
+DIAGNOSIS_RESPONSE_KEYS = {
+    "observed_performance",
+    "benchmark",
+    "explaining_factors",
+    "evidence",
+    "corrective_actions",
+    "confidence_indicator",
+}
+
+
+def _diagnosis_url(post_id=DIAGNOSIS_POST, workspace_id=WS_A):
+    return f"/api/v1/workspaces/{workspace_id}/posts/{post_id}/diagnosis"
+
+
+def _diagnosis_posts():
+    """Build one target post and three comparable peer posts."""
+    return [
+        _post(
+            DIAGNOSIS_POST,
+            ACC_YT_A,
+            "2026-12-01T04:00:00+00:00",
+            [_snapshot(views=100, reach=80, impressions=120, likes=15, comments=5, shares=3)],
+        ),
+        _post(
+            DIAGNOSIS_PEER_1,
+            ACC_YT_A,
+            "2026-12-02T04:00:00+00:00",
+            [_snapshot(views=10, reach=8, impressions=12, likes=2, comments=1, shares=0)],
+        ),
+        _post(
+            DIAGNOSIS_PEER_2,
+            ACC_YT_A,
+            "2026-12-03T04:00:00+00:00",
+            [_snapshot(views=20, reach=16, impressions=24, likes=4, comments=2, shares=1)],
+        ),
+        _post(
+            DIAGNOSIS_PEER_3,
+            ACC_YT_A,
+            "2026-12-04T04:00:00+00:00",
+            [_snapshot(views=30, reach=24, impressions=36, likes=6, comments=3, shares=2)],
+        ),
+    ]
+
+
+def test_post_diagnosis_returns_all_required_fields(client, db):
+    db.tables["posts"] = _diagnosis_posts()
+
+    response = client.get(_diagnosis_url())
+
+    assert response.status_code == 200
+
+    body = response.json()
+
+    assert set(body) == DIAGNOSIS_RESPONSE_KEYS
+    assert body["observed_performance"]["views"] == 100
+    assert body["benchmark"]["sample_size"] == 3
+    assert body["confidence_indicator"] in {"low", "moderate", "high"}
+
+
+def test_post_diagnosis_returns_404_for_missing_post(client, db):
+    db.tables["posts"] = _diagnosis_posts()
+
+    missing_post_id = "cccccccc-0000-0000-0000-000000000099"
+    response = client.get(_diagnosis_url(missing_post_id))
+
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Post not found."}
+
+
+def test_post_diagnosis_never_exposes_another_workspaces_post(client, db):
+    db.tables["posts"] = [
+        _post(
+            DIAGNOSIS_POST,
+            ACC_TT_B,
+            "2026-12-01T04:00:00+00:00",
+            [_snapshot(views=999, likes=100)],
+        )
+    ]
+
+    # Simulate a database response that ignores the account filter.
+    db.ignore_in_filter = True
+
+    response = client.get(_diagnosis_url())
+
+    assert response.status_code == 404
+    assert "999" not in response.text
+
+
+@pytest.mark.parametrize("stage", ["social_accounts", "posts"])
+def test_post_diagnosis_database_failure_returns_generic_503(client, db, stage):
+    db.tables["posts"] = _diagnosis_posts()
+    db.fail_on = stage
+    db.error = httpx.ConnectError("connection failed")
+
+    response = client.get(_diagnosis_url())
+
+    assert response.status_code == 503
+    assert response.json() == {"detail": "Could not load post diagnosis."}
