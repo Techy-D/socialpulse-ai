@@ -1,8 +1,7 @@
-﻿from typing import Any
+from typing import Any
 
+from backend.app.db.db_errors import classify_database_error
 from supabase import Client
-
-from .db_errors import classify_database_error
 
 
 class BatchInsertError(RuntimeError):
