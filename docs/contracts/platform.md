@@ -203,6 +203,101 @@ the database default. `post_metrics` gets `views`, `likes`, `comments` and `reco
   with several channels); the retry cap bounds it.
 - There is no API to list jobs or trigger a sync; job ids come from the dispatcher.
 
+
+---
+
+## Day 5: Notifications
+
+All endpoints require an authenticated user. The user ID always comes from the
+authenticated session, never from request bodies or query parameters. Paths
+below are relative to the API v1 prefix. Every query filters by the
+authenticated user ID because the backend uses the service-role client.
+
+### Endpoints
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/notifications` | List own notifications, newest first. Query: `limit` (1-100, default 20), `offset` (0-100000, default 0). |
+| PATCH | `/notifications/{notification_id}/read` | Mark own notification read. Idempotent; keeps the original `read_at`. 404 if missing or not owned. |
+| GET | `/notifications/preferences` | Own preferences; defaults (both true) if no row exists. |
+| PUT | `/notifications/preferences` | Body: `in_app_enabled`, `email_enabled` (strict booleans; extra fields rejected with 422). |
+| GET | `/notifications/deliveries` | List own email delivery metadata. Same pagination as above. |
+
+There is no endpoint to create notifications, send email, or supply a recipient.
+
+Errors: 401 unauthenticated, 404 missing/not owned, 422 validation, 400 service
+validation error, 503 generic database/service failure (no internal details).
+
+### Service functions
+
+- `notifications.py`: `get_notification_preferences`, `update_notification_preferences`,
+  `create_notification`, `create_email_delivery`, `update_email_delivery`.
+- `notification_email.py`: `send_notification_email(client, notification, recipient_email, http_client=None) -> EmailSendResult`.
+- `notification_dispatch.py`: `dispatch_notification(client, current_user, workspace_id, type, title, ...) -> DispatchResult`.
+  Persists the notification, then emails the authenticated user's own address.
+
+### Preferences
+
+- `in_app_enabled`: intended to control frontend visibility. It never affects persistence.
+- `email_enabled`: enforced by the email service. When false, email is `skipped`.
+- The canonical notification is always persisted.
+
+### Delivery statuses
+
+`pending` -> `sent` | `failed`. `sent` is terminal and never resent. `pending`
+and `failed` deliveries are retried on the next send. `attempts` counts
+recorded outcomes. Channel is `email`; provider is `resend`.
+
+Error codes: `missing_configuration`, `provider_timeout`, `network_error`,
+`malformed_response`, `http_<status>`.
+
+Dispatch results: `email.status` is `sent`, `failed`, `skipped` (preference
+disabled) or `already_sent`. When the user has no usable email,
+`email_attempted` is false with `email_skipped_reason` `missing_email` or
+`invalid_email`.
+
+### Example: notification
+
+```json
+{
+  "id": "11111111-1111-1111-1111-111111111111",
+  "workspace_id": "44444444-4444-4444-4444-444444444444",
+  "type": "post_published",
+  "title": "Post published",
+  "body": "Your post is live.",
+  "actions": [],
+  "entity_type": "post",
+  "entity_id": "55555555-5555-5555-5555-555555555555",
+  "read_at": null,
+  "created_at": "2026-01-01T00:00:00Z"
+}
+```
+
+### Example: list response
+
+```json
+{ "items": [], "limit": 20, "offset": 0, "has_more": false }
+```
+
+### Example: delivery
+
+```json
+{
+  "id": "33333333-3333-3333-3333-333333333333",
+  "notification_id": "11111111-1111-1111-1111-111111111111",
+  "channel": "email",
+  "provider": "resend",
+  "status": "failed",
+  "attempts": 1,
+  "error_code": "http_422",
+  "last_attempt_at": "2026-01-01T00:00:05Z",
+  "sent_at": null,
+  "created_at": "2026-01-01T00:00:00Z",
+  "updated_at": "2026-01-01T00:00:05Z"
+}
+```
+
+`user_id` and `provider_message_id` are intentionally not exposed.
 ---
 
 # Day 6 � Draft approval and lifecycle
@@ -365,3 +460,93 @@ service-role Supabase client after independently checking the user's workspace a
   trusted publishing workers or authorized lifecycle operations.
 - Database-level transition behavior must be verified against the applied migration
   and Supabase database, in addition to the mocked Python API/service tests.
+
+
+---
+
+# Day 7: Approval expiry and missed-deadline recovery
+
+## Components
+
+| Piece | Location |
+|---|---|
+| Approval expiry worker | `backend/app/workers/approval_expiry.py` |
+| Celery application and schedule | `backend/app/workers/celery_app.py` |
+| Atomic expiry database function | `public.expire_overdue_approvals(integer)` |
+| Deadline trigger | `public.set_approval_deadline()` |
+| Database migration | `supabase/migrations/0013_missed_approval_detection.sql` |
+| Notification fixture | `fixtures/platform/approval_expired_notification.json` |
+| Worker tests | `backend/tests/test_approval_expiry.py` |
+
+## Approval deadlines
+
+New pending approval records receive a default deadline of 24 hours after insertion when `deadline_at` is NULL.
+
+An explicitly supplied deadline is preserved.
+
+The deadline trigger runs before INSERT. It does not automatically change deadlines on existing approval records.
+
+## Expiry processing
+
+The database function:
+
+`public.expire_overdue_approvals(p_limit integer DEFAULT 100)`
+
+is the authoritative expiry operation.
+
+- Accepts a batch limit between 1 and 500.
+- Selects pending approvals whose deadlines have passed.
+- Locks the draft before locking the approval, matching the draft transition lock order.
+- Rechecks the approval decision and deadline after obtaining locks.
+- Expires only approvals whose draft is still `awaiting_approval`.
+- Records `decided_at` and the comment `Approval deadline expired`.
+- Creates an `approval_expired` notification for the original requester.
+- Uses a stable deduplication key: `approval-expired:<approval_id>`.
+- Is executable by `service_role`, not ordinary authenticated users.
+
+The RPC returns newly inserted notification details:
+`notification_id`, `workspace_id`, `user_id`, `draft_id`, `title`, `body`, and `actions`.
+
+## Notification actions
+
+The expiry notification offers two actions:
+
+| Label | Target draft status |
+|---|---|
+| Reschedule | `rescheduled` |
+| Discard | `discarded` |
+
+These are action metadata, not automatic transitions. A user action must still go through the authorized draft transition API.
+
+An expired approval never grants permission to publish a draft.
+
+## Background worker
+
+The Celery task is:
+
+`app.workers.approval_expiry.check_overdue_approvals`
+
+It runs every 300 seconds (5 minutes).
+
+Each run:
+
+1. Calls the expiry RPC with a batch size of 100.
+2. Fetches up to 100 most recent `approval_expired` notifications.
+3. Combines existing notifications with newly returned RPC notifications.
+4. Looks up the requester's email address.
+5. Sends or retries email through `send_notification_email`.
+6. Counts sent, failed, and skipped email attempts.
+
+The worker does not publish drafts or directly change draft statuses.
+
+The email service uses `notification_deliveries` to prevent resending deliveries already marked `sent`. Pending and failed deliveries can be retried.
+
+## Recovery and limitations
+
+Fetching existing expiry notifications allows the worker to recover notifications created during an earlier run when that run did not complete email delivery.
+
+The recovery query is bounded to the 100 most recent expiry notifications per run. Older notifications outside that batch may need a later run to be retried.
+
+The expiry RPC skips approvals without a `requested_by` user. Such approvals remain pending and require data correction or a separate recovery process.
+
+The current email idempotency implementation can still send a duplicate if the email provider accepts a request but the application records an ambiguous network failure and retries with a new idempotency key.

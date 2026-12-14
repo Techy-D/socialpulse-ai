@@ -12,6 +12,7 @@ from app.adapters.errors import (
     AdapterRateLimitError,
     UnsupportedOperationError,
 )
+from app.adapters.normalized import NormalizedPlatformAdapter
 from app.adapters.youtube import YouTubeAdapter
 
 TOKEN = "test-access-token"
@@ -360,3 +361,88 @@ def test_fetch_comments_skips_malformed_threads(monkeypatch):
 def test_fetch_comments_rejects_blank_post_id():
     with pytest.raises(ValueError):
         asyncio.run(YouTubeAdapter().fetch_comments(TOKEN, "  "))
+
+
+def test_normalized_youtube_posts_use_shared_content_field(monkeypatch):
+    _mock_http(
+        monkeypatch,
+        {
+            "channels": _json(CHANNEL),
+            "playlistItems": _json({"items": [_playlist_item("v1")]}),
+        },
+    )
+
+    adapter = NormalizedPlatformAdapter(YouTubeAdapter())
+    posts = asyncio.run(adapter.fetch_posts(TOKEN))
+
+    assert len(posts) == 1
+    assert posts[0]["platform"] == "youtube"
+    assert posts[0]["content"] == "Title v1"
+    assert posts[0]["title"] == "Title v1"
+    assert posts[0]["published_at"] == "2026-01-01T00:00:00Z"
+    assert posts[0]["url"] == "https://www.youtube.com/watch?v=v1"
+
+
+def test_normalized_youtube_metrics_include_missing_video_and_fields(monkeypatch):
+    def videos(request):
+        return httpx.Response(
+            200,
+            json={
+                "items": [
+                    {
+                        "id": "v1",
+                        "statistics": {"viewCount": "10", "likeCount": "2"},
+                    }
+                ]
+            },
+        )
+
+    _mock_http(monkeypatch, {"videos": videos})
+
+    adapter = NormalizedPlatformAdapter(YouTubeAdapter())
+    metrics = asyncio.run(adapter.fetch_metrics(TOKEN, ["v1", "missing"]))
+
+    assert metrics["v1"] == {
+        "post_id": "v1",
+        "views": 10,
+        "likes": 2,
+        "comments": None,
+        "shares": None,
+        "reach": None,
+        "impressions": None,
+    }
+    assert metrics["missing"] == {
+        "post_id": "missing",
+        "views": None,
+        "likes": None,
+        "comments": None,
+        "shares": None,
+        "reach": None,
+        "impressions": None,
+    }
+
+
+def test_normalized_youtube_comments_keep_shared_fields(monkeypatch):
+    _mock_http(
+        monkeypatch,
+        {"commentThreads": _json({"items": [_thread("c1", "Hello from YouTube")]})},
+    )
+
+    adapter = NormalizedPlatformAdapter(YouTubeAdapter())
+    comments = asyncio.run(adapter.fetch_comments(TOKEN, "vid1"))
+
+    assert len(comments) == 1
+    assert comments[0]["id"] == "c1"
+    assert comments[0]["post_id"] == "vid1"
+    assert comments[0]["text"] == "Hello from YouTube"
+    assert comments[0]["content"] == "Hello from YouTube"
+    assert comments[0]["author_name"] == "Alice"
+    assert comments[0]["published_at"] == "2026-01-01T00:00:00Z"
+    assert comments[0]["sentiment"] is None
+
+
+def test_normalized_youtube_publish_remains_unsupported():
+    adapter = NormalizedPlatformAdapter(YouTubeAdapter())
+
+    with pytest.raises(UnsupportedOperationError):
+        asyncio.run(adapter.publish(TOKEN, {"title": "Not allowed"}))

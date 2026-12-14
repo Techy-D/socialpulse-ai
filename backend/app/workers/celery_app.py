@@ -11,6 +11,8 @@ from app.core.config import settings
 DISPATCH_TASK_NAME = "app.workers.youtube_sync.dispatch_youtube_syncs"
 SYNC_TASK_NAME = "app.workers.youtube_sync.sync_youtube_account"
 
+APPROVAL_EXPIRY_TASK_NAME = "app.workers.approval_expiry.check_overdue_approvals"
+
 _CERT_REQS = {
     "required": ssl.CERT_REQUIRED,
     "optional": ssl.CERT_OPTIONAL,
@@ -31,7 +33,10 @@ def _ssl_options(broker_url: str) -> dict | None:
 celery_app = Celery(
     "socialpulse",
     broker=settings.celery_broker_url,
-    include=["app.workers.youtube_sync"],
+    include=[
+        "app.workers.youtube_sync",
+        "app.workers.approval_expiry",
+    ],
 )
 
 celery_app.conf.update(
@@ -49,6 +54,10 @@ celery_app.conf.update(
         "dispatch-youtube-syncs": {
             "task": DISPATCH_TASK_NAME,
             "schedule": float(settings.youtube_sync_dispatch_interval_seconds),
+        },
+        "check-overdue-approvals": {
+            "task": APPROVAL_EXPIRY_TASK_NAME,
+            "schedule": 300.0,
         },
     },
 )

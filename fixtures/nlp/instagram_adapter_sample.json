@@ -1,0 +1,65 @@
+{
+  "platform": "instagram",
+  "posts": [
+    {
+      "id": "c55be53b-b9ef-5808-943e-06ce5a5db9ec",
+      "social_account_id": "75887680-5b9e-5685-ade1-07d6408a0f0a",
+      "content": "Meet Northstar Organics's herbal moisturizer ✨ A simple idea for new skincare essentials. Save this for later. #NorthstarOrganics #DailyInspiration",
+      "post_type": "carousel",
+      "status": "published",
+      "published_at": "2026-12-03T11:00:00+00:00",
+      "platform": "instagram",
+      "account_name": "Northstar Organics Instagram"
+    }
+  ],
+  "metrics": {
+    "c55be53b-b9ef-5808-943e-06ce5a5db9ec": {
+      "id": "7fc8aedd-7826-542b-8a79-c25ddd0c7389",
+      "views": 7488,
+      "likes": 1596,
+      "comments": 10,
+      "shares": 90,
+      "reach": 3780,
+      "impressions": 18200,
+      "recorded_at": "2026-12-04T11:00:00+00:00"
+    }
+  },
+  "comments": [
+    {
+      "id": "0aa69e75-812f-5f95-8611-40694fcb2dbe",
+      "workspace_id": "34332c72-5d55-5621-8766-630eac224b29",
+      "post_id": "c55be53b-b9ef-5808-943e-06ce5a5db9ec",
+      "source_platform": "instagram",
+      "external_feedback_id": "demo-1-1-0",
+      "author_name": "Community member 1",
+      "content": "वापरण्याच्या किंवा स्वच्छतेच्या सूचना कुठे मिळतील?",
+      "feedback_created_at": "2026-12-03T12:00:00+00:00",
+      "sentiment": {
+        "id": "d327f28a-2761-5563-9329-aa09be820fc4",
+        "feedback_id": "0aa69e75-812f-5f95-8611-40694fcb2dbe",
+        "sentiment_label": "neutral",
+        "sentiment_score": 0.7,
+        "language": "mr",
+        "model_name": "demo-seed-v1"
+      }
+    },
+    {
+      "id": "26572e28-b1a2-591f-8284-103fa31ad5ff",
+      "workspace_id": "34332c72-5d55-5621-8766-630eac224b29",
+      "post_id": "c55be53b-b9ef-5808-943e-06ce5a5db9ec",
+      "source_platform": "instagram",
+      "external_feedback_id": "demo-1-1-1",
+      "author_name": "Community member 2",
+      "content": "The details look lovely. I would be happy to learn more.",
+      "feedback_created_at": "2026-12-03T13:00:00+00:00",
+      "sentiment": {
+        "id": "0d62cb97-7253-59b6-b1d1-db4b3df05e99",
+        "feedback_id": "26572e28-b1a2-591f-8284-103fa31ad5ff",
+        "sentiment_label": "positive",
+        "sentiment_score": 0.95,
+        "language": "en",
+        "model_name": "demo-seed-v1"
+      }
+    }
+  ]
+}

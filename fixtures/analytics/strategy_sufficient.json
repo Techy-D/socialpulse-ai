@@ -1,0 +1,418 @@
+{
+  "description": "Synthetic example (not real customer data). Instagram has two posting hours with 3 rated posts each, one complete week has no posts, and LinkedIn has one post without metrics or a post type. The explanation is a hand-written stand-in for LLM output.",
+  "synthetic": true,
+  "request": {
+    "method": "GET",
+    "path": "/api/v1/workspaces/{workspace_id}/analytics/strategy",
+    "workspace_id": "00000000-0000-4000-8000-000000000001",
+    "query": {
+      "period_start": "2026-11-02",
+      "period_end": "2026-11-22",
+      "timezone": "Asia/Kolkata",
+      "min_sample_size": 3
+    }
+  },
+  "database": {
+    "social_accounts": [
+      {"id": "a0000000-0000-4000-8000-000000000001", "platform": "instagram"},
+      {"id": "a0000000-0000-4000-8000-000000000003", "platform": "linkedin"}
+    ],
+    "posts": [
+      {
+        "id": "c0000000-0000-4000-8000-000000000301",
+        "social_account_id": "a0000000-0000-4000-8000-000000000001",
+        "post_type": "reel",
+        "status": "published",
+        "published_at": "2026-11-02T04:00:00+00:00",
+        "post_metrics": [
+          {
+            "recorded_at": "2026-11-03T04:00:00+00:00",
+            "views": 1500,
+            "likes": 80,
+            "comments": 12,
+            "shares": 8,
+            "reach": 1000,
+            "impressions": 1800
+          }
+        ]
+      },
+      {
+        "id": "c0000000-0000-4000-8000-000000000302",
+        "social_account_id": "a0000000-0000-4000-8000-000000000001",
+        "post_type": "image",
+        "status": "published",
+        "published_at": "2026-11-03T14:00:00+00:00",
+        "post_metrics": [
+          {
+            "recorded_at": "2026-11-04T14:00:00+00:00",
+            "views": 1500,
+            "likes": 40,
+            "comments": 6,
+            "shares": 4,
+            "reach": 1000,
+            "impressions": 1800
+          }
+        ]
+      },
+      {
+        "id": "c0000000-0000-4000-8000-000000000303",
+        "social_account_id": "a0000000-0000-4000-8000-000000000001",
+        "post_type": "carousel",
+        "status": "published",
+        "published_at": "2026-11-04T04:00:00+00:00",
+        "post_metrics": [
+          {
+            "recorded_at": "2026-11-05T04:00:00+00:00",
+            "views": 1500,
+            "likes": 100,
+            "comments": 12,
+            "shares": 8,
+            "reach": 1000,
+            "impressions": 1800
+          }
+        ]
+      },
+      {
+        "id": "c0000000-0000-4000-8000-000000000304",
+        "social_account_id": "a0000000-0000-4000-8000-000000000001",
+        "post_type": "reel",
+        "status": "published",
+        "published_at": "2026-11-05T14:00:00+00:00",
+        "post_metrics": [
+          {
+            "recorded_at": "2026-11-06T14:00:00+00:00",
+            "views": 1500,
+            "likes": 48,
+            "comments": 8,
+            "shares": 4,
+            "reach": 1000,
+            "impressions": 1800
+          }
+        ]
+      },
+      {
+        "id": "c0000000-0000-4000-8000-000000000305",
+        "social_account_id": "a0000000-0000-4000-8000-000000000001",
+        "post_type": "image",
+        "status": "published",
+        "published_at": "2026-11-16T04:00:00+00:00",
+        "post_metrics": [
+          {
+            "recorded_at": "2026-11-17T04:00:00+00:00",
+            "views": 1500,
+            "likes": 90,
+            "comments": 12,
+            "shares": 8,
+            "reach": 1000,
+            "impressions": 1800
+          }
+        ]
+      },
+      {
+        "id": "c0000000-0000-4000-8000-000000000306",
+        "social_account_id": "a0000000-0000-4000-8000-000000000001",
+        "post_type": "reel",
+        "status": "published",
+        "published_at": "2026-11-17T14:00:00+00:00",
+        "post_metrics": [
+          {
+            "recorded_at": "2026-11-18T14:00:00+00:00",
+            "views": 1500,
+            "likes": 43,
+            "comments": 8,
+            "shares": 4,
+            "reach": 1000,
+            "impressions": 1800
+          }
+        ]
+      },
+      {
+        "id": "c0000000-0000-4000-8000-000000000307",
+        "social_account_id": "a0000000-0000-4000-8000-000000000003",
+        "post_type": null,
+        "status": "published",
+        "published_at": "2026-11-18T06:00:00+00:00",
+        "post_metrics": []
+      }
+    ]
+  },
+  "expected_response": {
+    "workspace_id": "00000000-0000-4000-8000-000000000001",
+    "timezone": "Asia/Kolkata",
+    "period_start": "2026-11-02",
+    "period_end": "2026-11-22",
+    "analysis": {
+      "status": "ok",
+      "reason": null,
+      "posting_habits": {"status": "ok", "reason": null},
+      "posting_times": {"status": "ok", "reason": null},
+      "strengths": [
+        {
+          "id": "strength.weekly_volume_up",
+          "code": "weekly_volume_up",
+          "platform": null,
+          "denominator_source": null,
+          "summary": "Posts rose from 0 to 3 between the last two complete weeks.",
+          "evidence": [
+            {"source": "posting_habits", "path": "weekly_trend.1.week_start", "value": "2026-11-09"},
+            {"source": "posting_habits", "path": "weekly_trend.1.post_count", "value": 0},
+            {"source": "posting_habits", "path": "weekly_trend.2.week_start", "value": "2026-11-16"},
+            {"source": "posting_habits", "path": "weekly_trend.2.post_count", "value": 3}
+          ]
+        },
+        {
+          "id": "strength.leading_posting_hour.instagram.reach",
+          "code": "leading_posting_hour",
+          "platform": "instagram",
+          "denominator_source": "reach",
+          "summary": "On instagram, posts in the 09:00 hour averaged 11.0% engagement by reach, compared with 5.5% in the 19:00 hour.",
+          "evidence": [
+            {
+              "source": "posting_time_analysis",
+              "path": "platforms.0.comparison_groups.0.platform",
+              "value": "instagram"
+            },
+            {
+              "source": "posting_time_analysis",
+              "path": "platforms.0.comparison_groups.0.denominator_source",
+              "value": "reach"
+            },
+            {
+              "source": "posting_time_analysis",
+              "path": "platforms.0.comparison_groups.0.recommendations.0.hour",
+              "value": 9
+            },
+            {
+              "source": "posting_time_analysis",
+              "path": "platforms.0.comparison_groups.0.recommendations.0.sample_count",
+              "value": 3
+            },
+            {
+              "source": "posting_time_analysis",
+              "path": "platforms.0.comparison_groups.0.recommendations.0.average_engagement_rate",
+              "value": 11.0
+            },
+            {
+              "source": "posting_time_analysis",
+              "path": "platforms.0.comparison_groups.0.recommendations.1.hour",
+              "value": 19
+            },
+            {
+              "source": "posting_time_analysis",
+              "path": "platforms.0.comparison_groups.0.recommendations.1.sample_count",
+              "value": 3
+            },
+            {
+              "source": "posting_time_analysis",
+              "path": "platforms.0.comparison_groups.0.recommendations.1.average_engagement_rate",
+              "value": 5.5
+            }
+          ]
+        }
+      ],
+      "weaknesses": [
+        {
+          "id": "weakness.inactive_weeks",
+          "code": "inactive_weeks",
+          "platform": null,
+          "denominator_source": null,
+          "summary": "1 of 3 complete weeks had no published posts.",
+          "evidence": [
+            {"source": "posting_habits", "path": "weekly_trend.0.week_start", "value": "2026-11-02"},
+            {"source": "posting_habits", "path": "weekly_trend.0.post_count", "value": 4},
+            {"source": "posting_habits", "path": "weekly_trend.1.week_start", "value": "2026-11-09"},
+            {"source": "posting_habits", "path": "weekly_trend.1.post_count", "value": 0},
+            {"source": "posting_habits", "path": "weekly_trend.2.week_start", "value": "2026-11-16"},
+            {"source": "posting_habits", "path": "weekly_trend.2.post_count", "value": 3}
+          ]
+        }
+      ],
+      "limitations": [
+        {
+          "id": "limitation.posting_habits.habits_not_split_by_platform",
+          "code": "habits_not_split_by_platform",
+          "platform": null,
+          "denominator_source": null,
+          "evidence": [{"source": "posting_habits", "path": "frequency.total_published_posts", "value": 7}]
+        },
+        {
+          "id": "limitation.posting_habits.content_performance_not_analyzed",
+          "code": "content_performance_not_analyzed",
+          "platform": null,
+          "denominator_source": null,
+          "evidence": [
+            {
+              "source": "posting_habits",
+              "path": "content_type_mix",
+              "value": [
+                {"post_type": "reel", "count": 3, "percentage": 42.86},
+                {"post_type": "image", "count": 2, "percentage": 28.57},
+                {"post_type": "carousel", "count": 1, "percentage": 14.29},
+                {"post_type": "unknown", "count": 1, "percentage": 14.29}
+              ]
+            }
+          ]
+        },
+        {
+          "id": "limitation.posting_habits.unknown_post_types",
+          "code": "unknown_post_types",
+          "platform": null,
+          "denominator_source": null,
+          "evidence": [
+            {"source": "posting_habits", "path": "content_type_mix.3.post_type", "value": "unknown"},
+            {"source": "posting_habits", "path": "content_type_mix.3.count", "value": 1}
+          ]
+        },
+        {
+          "id": "limitation.posting_times.no_valid_metric_snapshots.linkedin",
+          "code": "no_valid_metric_snapshots",
+          "platform": "linkedin",
+          "denominator_source": null,
+          "evidence": [
+            {"source": "posting_time_analysis", "path": "platforms.1.platform", "value": "linkedin"},
+            {"source": "posting_time_analysis", "path": "platforms.1.reason", "value": "no_valid_metric_snapshots"},
+            {"source": "posting_time_analysis", "path": "platforms.1.eligible_post_count", "value": 1},
+            {"source": "posting_time_analysis", "path": "platforms.1.analyzed_post_count", "value": 0},
+            {"source": "posting_time_analysis", "path": "platforms.1.minimum_sample_size", "value": 3}
+          ]
+        }
+      ],
+      "actions": [
+        {
+          "id": "action.fill_inactive_weeks",
+          "code": "fill_inactive_weeks",
+          "priority": "high",
+          "rank": 1,
+          "platform": null,
+          "denominator_source": null,
+          "title": "Plan at least one post for every week.",
+          "finding_ids": ["weakness.inactive_weeks"],
+          "evidence": [
+            {"source": "posting_habits", "path": "weekly_trend.0.week_start", "value": "2026-11-02"},
+            {"source": "posting_habits", "path": "weekly_trend.0.post_count", "value": 4},
+            {"source": "posting_habits", "path": "weekly_trend.1.week_start", "value": "2026-11-09"},
+            {"source": "posting_habits", "path": "weekly_trend.1.post_count", "value": 0},
+            {"source": "posting_habits", "path": "weekly_trend.2.week_start", "value": "2026-11-16"},
+            {"source": "posting_habits", "path": "weekly_trend.2.post_count", "value": 3}
+          ]
+        },
+        {
+          "id": "action.test_posting_hour.instagram.reach",
+          "code": "test_posting_hour",
+          "priority": "medium",
+          "rank": 2,
+          "platform": "instagram",
+          "denominator_source": "reach",
+          "title": "On instagram, schedule further posts in the 09:00 hour and check whether the observed difference holds.",
+          "finding_ids": ["strength.leading_posting_hour.instagram.reach"],
+          "evidence": [
+            {
+              "source": "posting_time_analysis",
+              "path": "platforms.0.comparison_groups.0.platform",
+              "value": "instagram"
+            },
+            {
+              "source": "posting_time_analysis",
+              "path": "platforms.0.comparison_groups.0.denominator_source",
+              "value": "reach"
+            },
+            {
+              "source": "posting_time_analysis",
+              "path": "platforms.0.comparison_groups.0.recommendations.0.hour",
+              "value": 9
+            },
+            {
+              "source": "posting_time_analysis",
+              "path": "platforms.0.comparison_groups.0.recommendations.0.sample_count",
+              "value": 3
+            },
+            {
+              "source": "posting_time_analysis",
+              "path": "platforms.0.comparison_groups.0.recommendations.0.average_engagement_rate",
+              "value": 11.0
+            },
+            {
+              "source": "posting_time_analysis",
+              "path": "platforms.0.comparison_groups.0.recommendations.1.hour",
+              "value": 19
+            },
+            {
+              "source": "posting_time_analysis",
+              "path": "platforms.0.comparison_groups.0.recommendations.1.sample_count",
+              "value": 3
+            },
+            {
+              "source": "posting_time_analysis",
+              "path": "platforms.0.comparison_groups.0.recommendations.1.average_engagement_rate",
+              "value": 5.5
+            }
+          ]
+        },
+        {
+          "id": "action.record_metrics.linkedin",
+          "code": "record_metrics",
+          "priority": "low",
+          "rank": 3,
+          "platform": "linkedin",
+          "denominator_source": null,
+          "title": "Record valid engagement metrics with reach, impressions or views for linkedin posts.",
+          "finding_ids": [],
+          "evidence": [
+            {"source": "posting_time_analysis", "path": "platforms.1.platform", "value": "linkedin"},
+            {"source": "posting_time_analysis", "path": "platforms.1.reason", "value": "no_valid_metric_snapshots"},
+            {"source": "posting_time_analysis", "path": "platforms.1.eligible_post_count", "value": 1},
+            {"source": "posting_time_analysis", "path": "platforms.1.analyzed_post_count", "value": 0},
+            {"source": "posting_time_analysis", "path": "platforms.1.minimum_sample_size", "value": 3}
+          ]
+        },
+        {
+          "id": "action.label_post_types",
+          "code": "label_post_types",
+          "priority": "low",
+          "rank": 4,
+          "platform": null,
+          "denominator_source": null,
+          "title": "Add a post type to the 1 published post(s) missing one.",
+          "finding_ids": [],
+          "evidence": [
+            {"source": "posting_habits", "path": "content_type_mix.3.post_type", "value": "unknown"},
+            {"source": "posting_habits", "path": "content_type_mix.3.count", "value": 1}
+          ]
+        }
+      ]
+    },
+    "explanation_status": "ok",
+    "explanation": {
+      "summary": "There is enough evidence to analyze weekly activity and Instagram posting hours. One of three complete weeks had no posts. LinkedIn posting hours could not be analyzed because no valid metrics were recorded. Weekly activity is not split by platform, and content types were not assessed for performance.",
+      "findings": [
+        {
+          "finding_id": "strength.weekly_volume_up",
+          "explanation": "Posting activity rose from 0 to 3 posts between the last two complete weeks. This is a change in how much was posted, not in performance."
+        },
+        {
+          "finding_id": "strength.leading_posting_hour.instagram.reach",
+          "explanation": "In the analyzed Instagram posts, the 09:00 hour averaged 11.0% engagement by reach and the 19:00 hour averaged 5.5%, with 3 posts in each. This is an observed difference, not proof that the hour caused it."
+        },
+        {"finding_id": "weakness.inactive_weeks", "explanation": "1 of 3 complete weeks had no published posts."}
+      ],
+      "actions": [
+        {
+          "action_id": "action.fill_inactive_weeks",
+          "explanation": "One complete week had no posts, so plan at least one post for every week."
+        },
+        {
+          "action_id": "action.test_posting_hour.instagram.reach",
+          "explanation": "Schedule more Instagram posts in the 09:00 hour and check whether the difference by reach holds. It is not yet a proven best time."
+        },
+        {
+          "action_id": "action.record_metrics.linkedin",
+          "explanation": "Record engagement metrics with reach, impressions or views for LinkedIn posts, because none were available to analyze."
+        },
+        {
+          "action_id": "action.label_post_types",
+          "explanation": "Add a post type to the 1 published post that is missing one."
+        }
+      ]
+    }
+  }
+}
