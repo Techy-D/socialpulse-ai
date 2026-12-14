@@ -9,3 +9,4 @@ litellm
 celery[redis]
 pytest-asyncio
 pandas
+pytrends
