@@ -6,6 +6,8 @@ The analytics module provides a common format for social media metrics.
 It allows different platform adapters, such as YouTube and mock adapters,
 to provide metrics in a consistent structure.
 
+
+
 The module contains:
 
 - `metric_model.py`: Defines the common NormalizedMetrics model.
