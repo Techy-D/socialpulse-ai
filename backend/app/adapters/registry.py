@@ -1,4 +1,4 @@
-﻿"""Registry for platform adapters and their capabilities."""
+"""Registry for platform adapters and their capabilities."""
 
 from datetime import UTC, datetime
 from typing import Any
@@ -62,10 +62,7 @@ class CapabilityRegistry:
         }
 
     def snapshot(self) -> dict[str, dict[str, Any]]:
-        return {
-            platform: self.get_status(platform)
-            for platform in self._sources
-        }
+        return {platform: self.get_status(platform) for platform in self._sources}
 
     def get_adapter(self, platform: str) -> PlatformAdapter:
         return self._get_source(platform)["adapter"]

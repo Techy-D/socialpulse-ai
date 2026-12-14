@@ -1,4 +1,3 @@
-
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -19,12 +18,10 @@ def make_notification():
 def make_client(notifications, user=None):
     client = MagicMock()
 
-    client.rpc.return_value.execute.return_value = SimpleNamespace(
-        data=notifications
-    )
+    client.rpc.return_value.execute.return_value = SimpleNamespace(data=notifications)
 
-    client.table.return_value.select.return_value.eq.return_value.maybe_single.return_value.execute.return_value = (
-        SimpleNamespace(data=user)
+    client.table.return_value.select.return_value.eq.return_value.maybe_single.return_value.execute.return_value = SimpleNamespace(
+        data=user
     )
 
     return client
@@ -53,9 +50,7 @@ def test_overdue_approval_sends_email(mock_get_client, mock_send_email):
     sent_notification = mock_send_email.call_args.kwargs["notification"]
     assert sent_notification["id"] == "notification-123"
     assert sent_notification["user_id"] == "user-123"
-    assert mock_send_email.call_args.kwargs["recipient_email"] == (
-        "user@example.com"
-    )
+    assert mock_send_email.call_args.kwargs["recipient_email"] == ("user@example.com")
 
     client.rpc.assert_called_once_with(
         "expire_overdue_approvals",
@@ -154,21 +149,12 @@ def test_previous_expiry_notification_is_retried(
     }
 
     (
-        client.table.return_value
-        .select.return_value
-        .eq.return_value
-        .order.return_value
-        .limit.return_value
-        .execute.return_value
+        client.table.return_value.select.return_value.eq.return_value.order.return_value.limit.return_value.execute.return_value
     ) = SimpleNamespace(data=[previous_notification])
 
     # The user still has an email address.
     (
-        client.table.return_value
-        .select.return_value
-        .eq.return_value
-        .maybe_single.return_value
-        .execute.return_value
+        client.table.return_value.select.return_value.eq.return_value.maybe_single.return_value.execute.return_value
     ) = SimpleNamespace(data={"email": "user@example.com"})
 
     mock_send_email.return_value = SimpleNamespace(status="sent")

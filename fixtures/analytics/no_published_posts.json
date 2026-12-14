@@ -1,0 +1,62 @@
+{
+  "description": "Synthetic example (not real customer data). The workspace has a connected account but only unpublished posts, so nothing is eligible for either analysis.",
+  "synthetic": true,
+  "request": {
+    "method": "GET",
+    "path": "/api/v1/workspaces/{workspace_id}/analytics/habits",
+    "workspace_id": "00000000-0000-4000-8000-000000000001",
+    "query": {}
+  },
+  "database": {
+    "social_accounts": [
+      {"id": "a0000000-0000-4000-8000-000000000002", "platform": "youtube"}
+    ],
+    "posts": [
+      {
+        "id": "c0000000-0000-4000-8000-000000000201",
+        "social_account_id": "a0000000-0000-4000-8000-000000000002",
+        "post_type": "video",
+        "status": "draft",
+        "published_at": null,
+        "post_metrics": []
+      },
+      {
+        "id": "c0000000-0000-4000-8000-000000000202",
+        "social_account_id": "a0000000-0000-4000-8000-000000000002",
+        "post_type": "short",
+        "status": "scheduled",
+        "published_at": null,
+        "post_metrics": []
+      }
+    ]
+  },
+  "expected_response": {
+    "workspace_id": "00000000-0000-4000-8000-000000000001",
+    "timezone": "Asia/Kolkata",
+    "period_start": null,
+    "period_end": null,
+    "posting_habits": {
+      "period_start": null,
+      "period_end": null,
+      "frequency": {"total_published_posts": 0, "avg_posts_per_day": 0.0, "avg_posts_per_week": 0.0},
+      "consistency": {"active_posting_days": 0, "total_days": 0, "consistency_percentage": 0.0},
+      "content_type_mix": [],
+      "gaps": {
+        "gap_count": 0,
+        "average_gap_hours": null,
+        "median_gap_hours": null,
+        "longest_gap_hours": null,
+        "average_gap_days": null,
+        "median_gap_days": null,
+        "longest_gap_days": null
+      },
+      "weekly_trend": []
+    },
+    "posting_times": {
+      "status": "insufficient_data",
+      "reason": "no_eligible_posts",
+      "minimum_sample_size": 3,
+      "platforms": []
+    }
+  }
+}

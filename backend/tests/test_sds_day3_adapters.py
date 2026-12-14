@@ -1,4 +1,3 @@
-
 import asyncio
 
 import pytest
@@ -43,9 +42,7 @@ def test_fetch_posts_limit_and_cursor(demo_tables, adapter_class):
     first_page = asyncio.run(adapter.fetch_posts("token", limit=2))
     assert len(first_page) == 2
 
-    next_page = asyncio.run(
-        adapter.fetch_posts("token", limit=2, cursor=first_page[-1]["id"])
-    )
+    next_page = asyncio.run(adapter.fetch_posts("token", limit=2, cursor=first_page[-1]["id"]))
     assert all(post["id"] != first_page[-1]["id"] for post in next_page)
 
 
@@ -57,9 +54,7 @@ def test_fetch_metrics(demo_tables, adapter_class):
     adapter = adapter_class(demo_tables)
     posts = asyncio.run(adapter.fetch_posts("token", limit=3))
 
-    metrics = asyncio.run(
-        adapter.fetch_metrics("token", [post["id"] for post in posts])
-    )
+    metrics = asyncio.run(adapter.fetch_metrics("token", [post["id"] for post in posts]))
 
     assert set(metrics).issubset({post["id"] for post in posts})
 
@@ -72,9 +67,7 @@ def test_fetch_comments(demo_tables, adapter_class):
     adapter = adapter_class(demo_tables)
     posts = asyncio.run(adapter.fetch_posts("token", limit=1))
 
-    comments = asyncio.run(
-        adapter.fetch_comments("token", posts[0]["id"], limit=5)
-    )
+    comments = asyncio.run(adapter.fetch_comments("token", posts[0]["id"], limit=5))
 
     assert len(comments) <= 5
     assert all(comment["post_id"] == posts[0]["id"] for comment in comments)
@@ -85,9 +78,7 @@ def test_fetch_comments_rejects_other_platform_post(demo_tables):
     linkedin = LinkedInMockAdapter(demo_tables)
 
     linkedin_posts = asyncio.run(linkedin.fetch_posts("token", limit=1))
-    comments = asyncio.run(
-        instagram.fetch_comments("token", linkedin_posts[0]["id"])
-    )
+    comments = asyncio.run(instagram.fetch_comments("token", linkedin_posts[0]["id"]))
 
     assert comments == []
 
@@ -98,9 +89,7 @@ def test_fetch_comments_rejects_other_platform_post(demo_tables):
 )
 def test_mock_publish(demo_tables, adapter_class):
     adapter = adapter_class(demo_tables)
-    result = asyncio.run(
-        adapter.publish("token", {"content": "Test post"})
-    )
+    result = asyncio.run(adapter.publish("token", {"content": "Test post"}))
 
     assert result["is_mock"] is True
     assert result["status"] == "simulated"

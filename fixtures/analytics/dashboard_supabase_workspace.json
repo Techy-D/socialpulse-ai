@@ -1,0 +1,170 @@
+{
+  "workspace_id": "11111111-1111-4111-8111-111111111111",
+  "other_workspace_id": "22222222-2222-4222-8222-222222222222",
+  "social_accounts": [
+    {
+      "id": "aaaaaaaa-aaaa-4aaa-8aaa-000000000001",
+      "workspace_id": "11111111-1111-4111-8111-111111111111",
+      "platform": "Instagram"
+    },
+    {
+      "id": "aaaaaaaa-aaaa-4aaa-8aaa-000000000002",
+      "workspace_id": "11111111-1111-4111-8111-111111111111",
+      "platform": "LinkedIn"
+    },
+    {
+      "id": "aaaaaaaa-aaaa-4aaa-8aaa-000000000003",
+      "workspace_id": "22222222-2222-4222-8222-222222222222",
+      "platform": "instagram"
+    }
+  ],
+  "posts": [
+    {
+      "id": "ig-post-1",
+      "social_account_id": "aaaaaaaa-aaaa-4aaa-8aaa-000000000001",
+      "status": "published",
+      "published_at": "2026-03-03T10:00:00+00:00",
+      "post_metrics": [
+        {"recorded_at": "2026-03-04T00:00:00+00:00", "views": 1500, "reach": 1000, "impressions": 1200, "likes": 50, "comments": 10, "shares": 5},
+        {"recorded_at": "2026-03-10T00:00:00+00:00", "views": 3000, "reach": 2000, "impressions": 2500, "likes": 100, "comments": 20, "shares": 10},
+        {"recorded_at": "2026-03-12T00:00:00+00:00", "views": 5000, "reach": 4000, "impressions": 4500, "likes": -1, "comments": 0, "shares": 0}
+      ]
+    },
+    {
+      "id": "ig-post-2",
+      "social_account_id": "aaaaaaaa-aaaa-4aaa-8aaa-000000000001",
+      "status": "published",
+      "published_at": "2026-03-04T09:00:00+00:00",
+      "post_metrics": [
+        {"recorded_at": "2026-03-12T00:00:00+00:00", "views": 2000, "impressions": 1000, "likes": 60, "comments": 5, "shares": 5}
+      ]
+    },
+    {
+      "id": "ig-post-2",
+      "social_account_id": "aaaaaaaa-aaaa-4aaa-8aaa-000000000001",
+      "status": "published",
+      "published_at": "2026-03-04T08:00:00+00:00",
+      "post_metrics": [
+        {"recorded_at": "2026-03-05T00:00:00+00:00", "views": 1500, "impressions": 800, "likes": 30, "comments": 5, "shares": 5}
+      ]
+    },
+    {
+      "id": "ig-post-3",
+      "social_account_id": "aaaaaaaa-aaaa-4aaa-8aaa-000000000001",
+      "status": "published",
+      "published_at": "2026-03-10T09:00:00+00:00",
+      "post_metrics": [
+        {"recorded_at": "2026-03-11T00:00:00+00:00", "views": 800, "likes": 20, "comments": 0, "shares": 0}
+      ]
+    },
+    {
+      "id": "ig-post-4",
+      "social_account_id": "aaaaaaaa-aaaa-4aaa-8aaa-000000000001",
+      "status": "published",
+      "published_at": "2026-03-11T09:00:00+00:00",
+      "post_metrics": [
+        {"recorded_at": "2026-03-12T00:00:00+00:00", "views": 600, "reach": 0, "impressions": 500, "likes": 0, "comments": 0, "shares": 0}
+      ]
+    },
+    {
+      "id": "ig-post-5-invalid-snapshot",
+      "social_account_id": "aaaaaaaa-aaaa-4aaa-8aaa-000000000001",
+      "status": "published",
+      "published_at": "2026-03-05T09:00:00+00:00",
+      "post_metrics": [
+        {"recorded_at": "2026-03-06T00:00:00+00:00", "views": 100, "likes": -5, "comments": 0, "shares": 0}
+      ]
+    },
+    {
+      "id": "ig-post-6-no-metrics",
+      "social_account_id": "aaaaaaaa-aaaa-4aaa-8aaa-000000000001",
+      "status": "PUBLISHED",
+      "published_at": "2026-03-06T09:00:00+00:00",
+      "post_metrics": []
+    },
+    {
+      "id": "ig-post-edge-utc-in",
+      "social_account_id": "aaaaaaaa-aaaa-4aaa-8aaa-000000000001",
+      "status": "published",
+      "published_at": "2026-03-14T20:00:00+00:00",
+      "post_metrics": []
+    },
+    {
+      "id": "ig-post-edge-utc-out",
+      "social_account_id": "aaaaaaaa-aaaa-4aaa-8aaa-000000000001",
+      "status": "published",
+      "published_at": "2026-02-28T19:00:00+00:00",
+      "post_metrics": []
+    },
+    {
+      "id": "ig-post-draft",
+      "social_account_id": "aaaaaaaa-aaaa-4aaa-8aaa-000000000001",
+      "status": "draft",
+      "published_at": "2026-03-08T09:00:00+00:00",
+      "post_metrics": [
+        {"recorded_at": "2026-03-09T00:00:00+00:00", "views": 777, "likes": 7, "comments": 0, "shares": 0}
+      ]
+    },
+    {
+      "id": "ig-post-no-date",
+      "social_account_id": "aaaaaaaa-aaaa-4aaa-8aaa-000000000001",
+      "status": "published",
+      "published_at": null,
+      "post_metrics": [
+        {"recorded_at": "2026-03-09T00:00:00+00:00", "views": 888, "likes": 8, "comments": 0, "shares": 0}
+      ]
+    },
+    {
+      "id": "ig-post-before-period",
+      "social_account_id": "aaaaaaaa-aaaa-4aaa-8aaa-000000000001",
+      "status": "published",
+      "published_at": "2026-02-20T09:00:00+00:00",
+      "post_metrics": [
+        {"recorded_at": "2026-02-21T00:00:00+00:00", "views": 500, "likes": 5, "comments": 0, "shares": 0}
+      ]
+    },
+    {
+      "id": "ig-post-after-period",
+      "social_account_id": "aaaaaaaa-aaaa-4aaa-8aaa-000000000001",
+      "status": "published",
+      "published_at": "2026-03-20T09:00:00+00:00",
+      "post_metrics": [
+        {"recorded_at": "2026-03-21T00:00:00+00:00", "views": 400, "likes": 4, "comments": 0, "shares": 0}
+      ]
+    },
+    {
+      "id": "li-post-1",
+      "social_account_id": "aaaaaaaa-aaaa-4aaa-8aaa-000000000002",
+      "status": "published",
+      "published_at": "2026-03-05T06:00:00+00:00",
+      "post_metrics": [
+        {"recorded_at": "2026-03-06T00:00:00+00:00", "impressions": 400, "likes": 20, "comments": 4, "shares": 4}
+      ]
+    },
+    {
+      "id": "li-post-2",
+      "social_account_id": "aaaaaaaa-aaaa-4aaa-8aaa-000000000002",
+      "status": "published",
+      "published_at": "2026-03-12T06:00:00+00:00",
+      "post_metrics": [
+        {"recorded_at": "2026-03-13T00:00:00+00:00", "reach": 500, "impressions": 900, "likes": 25, "comments": 15, "shares": 10}
+      ]
+    },
+    {
+      "id": "li-post-draft",
+      "social_account_id": "aaaaaaaa-aaaa-4aaa-8aaa-000000000002",
+      "status": "draft",
+      "published_at": null,
+      "post_metrics": []
+    },
+    {
+      "id": "other-ws-post-1",
+      "social_account_id": "aaaaaaaa-aaaa-4aaa-8aaa-000000000003",
+      "status": "published",
+      "published_at": "2026-03-04T10:00:00+00:00",
+      "post_metrics": [
+        {"recorded_at": "2026-03-05T00:00:00+00:00", "views": 999999, "reach": 888888, "impressions": 777777, "likes": 1000, "comments": 100, "shares": 10}
+      ]
+    }
+  ]
+}

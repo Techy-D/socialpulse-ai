@@ -363,7 +363,6 @@ def test_fetch_comments_rejects_blank_post_id():
         asyncio.run(YouTubeAdapter().fetch_comments(TOKEN, "  "))
 
 
-
 def test_normalized_youtube_posts_use_shared_content_field(monkeypatch):
     _mock_http(
         monkeypatch,

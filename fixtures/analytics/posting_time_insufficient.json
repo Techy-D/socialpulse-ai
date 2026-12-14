@@ -1,0 +1,177 @@
+﻿{
+  "description": "Synthetic example (not real customer data). Every platform lacks usable data for posting-time recommendations: YouTube has no metric snapshots, Instagram's latest snapshot has no positive reach, impressions or views, and TikTok has only 2 rated posts against a minimum of 3. Posting habits are still calculated. Period is inferred from the posts because no bounds are supplied.",
+  "synthetic": true,
+  "request": {
+    "method": "GET",
+    "path": "/api/v1/workspaces/{workspace_id}/analytics/habits",
+    "workspace_id": "00000000-0000-4000-8000-000000000001",
+    "query": {"timezone": "Asia/Kolkata", "min_sample_size": 3}
+  },
+  "database": {
+    "social_accounts": [
+      {"id": "a0000000-0000-4000-8000-000000000002", "platform": "youtube"},
+      {"id": "a0000000-0000-4000-8000-000000000001", "platform": "instagram"},
+      {"id": "a0000000-0000-4000-8000-000000000004", "platform": "tiktok"}
+    ],
+    "posts": [
+      {
+        "id": "c0000000-0000-4000-8000-000000000101",
+        "social_account_id": "a0000000-0000-4000-8000-000000000002",
+        "post_type": "video",
+        "status": "published",
+        "published_at": "2026-11-09T04:00:00+00:00",
+        "post_metrics": []
+      },
+      {
+        "id": "c0000000-0000-4000-8000-000000000102",
+        "social_account_id": "a0000000-0000-4000-8000-000000000002",
+        "post_type": "video",
+        "status": "published",
+        "published_at": "2026-11-16T04:00:00+00:00",
+        "post_metrics": []
+      },
+      {
+        "id": "c0000000-0000-4000-8000-000000000103",
+        "social_account_id": "a0000000-0000-4000-8000-000000000002",
+        "post_type": "video",
+        "status": "published",
+        "published_at": "2026-11-23T04:00:00+00:00",
+        "post_metrics": []
+      },
+      {
+        "id": "c0000000-0000-4000-8000-000000000104",
+        "social_account_id": "a0000000-0000-4000-8000-000000000001",
+        "post_type": "image",
+        "status": "published",
+        "published_at": "2026-11-10T13:30:00+00:00",
+        "post_metrics": [
+          {"recorded_at": "2026-11-11T13:30:00+00:00", "views": 0, "likes": 4, "comments": 0, "shares": 0, "reach": 0, "impressions": 0}
+        ]
+      },
+      {
+        "id": "c0000000-0000-4000-8000-000000000105",
+        "social_account_id": "a0000000-0000-4000-8000-000000000001",
+        "post_type": "image",
+        "status": "published",
+        "published_at": "2026-11-17T13:30:00+00:00",
+        "post_metrics": [
+          {"recorded_at": "2026-11-18T13:30:00+00:00", "views": 0, "likes": 4, "comments": 0, "shares": 0, "reach": 0, "impressions": 0}
+        ]
+      },
+      {
+        "id": "c0000000-0000-4000-8000-000000000106",
+        "social_account_id": "a0000000-0000-4000-8000-000000000001",
+        "post_type": "image",
+        "status": "published",
+        "published_at": "2026-11-24T13:30:00+00:00",
+        "post_metrics": [
+          {"recorded_at": "2026-11-25T13:30:00+00:00", "views": 0, "likes": 4, "comments": 0, "shares": 0, "reach": 0, "impressions": 0}
+        ]
+      },
+      {
+        "id": "c0000000-0000-4000-8000-000000000107",
+        "social_account_id": "a0000000-0000-4000-8000-000000000004",
+        "post_type": "video",
+        "status": "published",
+        "published_at": "2026-11-12T15:00:00+00:00",
+        "post_metrics": [
+          {"recorded_at": "2026-11-13T15:00:00+00:00", "views": 9200, "likes": 600, "comments": 40, "shares": 90, "reach": null, "impressions": null},
+          {"recorded_at": "2026-11-19T15:00:00+00:00", "views": 13200, "likes": 950, "comments": 65, "shares": 160, "reach": null, "impressions": null}
+        ]
+      },
+      {
+        "id": "c0000000-0000-4000-8000-000000000108",
+        "social_account_id": "a0000000-0000-4000-8000-000000000004",
+        "post_type": "video",
+        "status": "published",
+        "published_at": "2026-11-19T15:00:00+00:00",
+        "post_metrics": [
+          {"recorded_at": "2026-11-20T15:00:00+00:00", "views": 9900, "likes": 600, "comments": 40, "shares": 90, "reach": null, "impressions": null},
+          {"recorded_at": "2026-11-26T15:00:00+00:00", "views": 13900, "likes": 950, "comments": 65, "shares": 160, "reach": null, "impressions": null}
+        ]
+      },
+      {
+        "id": "c0000000-0000-4000-8000-000000000109",
+        "social_account_id": "a0000000-0000-4000-8000-000000000004",
+        "post_type": "video",
+        "status": "draft",
+        "published_at": null,
+        "post_metrics": []
+      }
+    ]
+  },
+  "expected_response": {
+    "workspace_id": "00000000-0000-4000-8000-000000000001",
+    "timezone": "Asia/Kolkata",
+    "period_start": "2026-11-09",
+    "period_end": "2026-11-24",
+    "posting_habits": {
+      "period_start": "2026-11-09",
+      "period_end": "2026-11-24",
+      "frequency": {"total_published_posts": 8, "avg_posts_per_day": 0.5, "avg_posts_per_week": 3.5},
+      "consistency": {"active_posting_days": 8, "total_days": 16, "consistency_percentage": 50.0},
+      "content_type_mix": [
+        {"post_type": "video", "count": 5, "percentage": 62.5},
+        {"post_type": "image", "count": 3, "percentage": 37.5}
+      ],
+      "gaps": {
+        "gap_count": 7,
+        "average_gap_hours": 52.79,
+        "median_gap_hours": 49.5,
+        "longest_gap_hours": 96.0,
+        "average_gap_days": 2.2,
+        "median_gap_days": 2.06,
+        "longest_gap_days": 4.0
+      },
+      "weekly_trend": [
+        {"week_start": "2026-11-09", "week_end": "2026-11-15", "post_count": 3},
+        {"week_start": "2026-11-16", "week_end": "2026-11-22", "post_count": 3},
+        {"week_start": "2026-11-23", "week_end": "2026-11-29", "post_count": 2}
+      ]
+    },
+    "posting_times": {
+      "status": "insufficient_data",
+      "reason": "no_platform_has_sufficient_data",
+      "minimum_sample_size": 3,
+      "platforms": [
+        {
+          "platform": "instagram",
+          "status": "insufficient_data",
+          "reason": "no_usable_denominator",
+          "minimum_sample_size": 3,
+          "eligible_post_count": 3,
+          "analyzed_post_count": 0,
+          "comparison_groups": []
+        },
+        {
+          "platform": "tiktok",
+          "status": "insufficient_data",
+          "reason": "no_qualifying_hours",
+          "minimum_sample_size": 3,
+          "eligible_post_count": 2,
+          "analyzed_post_count": 2,
+          "comparison_groups": [
+            {
+              "platform": "tiktok",
+              "denominator_source": "views",
+              "status": "insufficient_data",
+              "reason": "no_qualifying_hours",
+              "minimum_sample_size": 3,
+              "analyzed_post_count": 2,
+              "recommendations": []
+            }
+          ]
+        },
+        {
+          "platform": "youtube",
+          "status": "insufficient_data",
+          "reason": "no_valid_metric_snapshots",
+          "minimum_sample_size": 3,
+          "eligible_post_count": 3,
+          "analyzed_post_count": 0,
+          "comparison_groups": []
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,19 @@
+﻿{
+  "request": {
+    "comment": "Campaign postponed"
+  },
+  "response": {
+    "draft_id": "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+    "workspace_id": "11111111-1111-1111-1111-111111111111",
+    "status": "discarded",
+    "transition": {
+      "draft_id": "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+      "workspace_id": "11111111-1111-1111-1111-111111111111",
+      "from_status": "scheduled",
+      "to_status": "discarded",
+      "actor_role": "owner",
+      "approval_id": null,
+      "updated_at": "2026-12-14T10:00:00+00:00"
+    }
+  }
+}

@@ -1,4 +1,4 @@
-﻿"""Adapter wrapper that provides a consistent SocialPulse response format."""
+"""Adapter wrapper that provides a consistent SocialPulse response format."""
 
 from __future__ import annotations
 

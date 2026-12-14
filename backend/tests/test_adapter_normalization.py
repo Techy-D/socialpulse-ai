@@ -1,10 +1,16 @@
-﻿import pytest
+import asyncio
 
+import pytest
+from scripts.mock_data import generate_demo_data
+
+from app.adapters.mock.instagram import InstagramMockAdapter
+from app.adapters.mock.linkedin import LinkedInMockAdapter
 from app.adapters.normalization import (
     normalize_comment,
     normalize_metrics,
     normalize_post,
 )
+from app.adapters.normalized import NormalizedPlatformAdapter
 
 
 def test_normalize_instagram_post():
@@ -83,13 +89,6 @@ def test_normalization_does_not_modify_original_comment():
 
     assert "text" not in comment
     assert "sentiment" not in comment
-import asyncio
-
-from scripts.mock_data import generate_demo_data
-
-from app.adapters.mock.instagram import InstagramMockAdapter
-from app.adapters.mock.linkedin import LinkedInMockAdapter
-from app.adapters.normalized import NormalizedPlatformAdapter
 
 
 @pytest.fixture
@@ -152,9 +151,7 @@ def test_normalized_adapter_returns_common_comment_shape(
 ):
     adapter = NormalizedPlatformAdapter(adapter_class(normalized_demo_tables))
     posts = asyncio.run(adapter.fetch_posts("mock-token", limit=1))
-    comments = asyncio.run(
-        adapter.fetch_comments("mock-token", posts[0]["id"], limit=2)
-    )
+    comments = asyncio.run(adapter.fetch_comments("mock-token", posts[0]["id"], limit=2))
 
     assert comments
     assert all("text" in comment for comment in comments)
@@ -165,12 +162,8 @@ def test_normalized_adapter_returns_common_comment_shape(
 
 
 def test_normalized_adapter_preserves_mock_publish_behavior(normalized_demo_tables):
-    adapter = NormalizedPlatformAdapter(
-        InstagramMockAdapter(normalized_demo_tables)
-    )
-    result = asyncio.run(
-        adapter.publish("mock-token", {"content": "Integration test"})
-    )
+    adapter = NormalizedPlatformAdapter(InstagramMockAdapter(normalized_demo_tables))
+    result = asyncio.run(adapter.publish("mock-token", {"content": "Integration test"}))
 
     assert result["is_mock"] is True
     assert result["status"] == "simulated"

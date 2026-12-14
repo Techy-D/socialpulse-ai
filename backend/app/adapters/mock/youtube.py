@@ -1,4 +1,4 @@
-﻿"""Mock adapter for YouTube."""
+"""Mock adapter for YouTube."""
 
 from app.adapters.mock.base import MockPlatformAdapter
 
