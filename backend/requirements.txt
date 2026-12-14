@@ -8,3 +8,5 @@ supabase
 litellm
 celery[redis]
 pytest-asyncio
+torch
+transformers
