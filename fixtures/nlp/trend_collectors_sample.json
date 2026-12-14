@@ -1,0 +1,56 @@
+
+{
+  "google_trends": {
+    "source": "google_trends",
+    "query": "artificial intelligence",
+    "checked_at": "2026-12-14T10:00:00+00:00",
+    "status": "checked",
+    "fallback_used": false,
+    "cache_hit": false,
+    "data": [
+      {
+        "timestamp": "2026-12-08T00:00:00+00:00",
+        "interest": 52
+      },
+      {
+        "timestamp": "2026-12-11T00:00:00+00:00",
+        "interest": 68
+      },
+      {
+        "timestamp": "2026-12-14T00:00:00+00:00",
+        "interest": 81
+      }
+    ]
+  },
+  "youtube_search": {
+    "source": "youtube_search",
+    "query": "artificial intelligence",
+    "checked_at": "2026-12-14T10:05:00+00:00",
+    "status": "checked",
+    "fallback_used": false,
+    "cache_hit": false,
+    "data": [
+      {
+        "video_id": "sampleVideo001",
+        "title": "Understanding Artificial Intelligence",
+        "channel": "Sample Technology Channel",
+        "published_at": "2026-12-13T09:00:00Z",
+        "url": "https://www.youtube.com/watch?v=sampleVideo001"
+      }
+    ]
+  },
+  "fallback_example": {
+    "source": "google_trends",
+    "query": "artificial intelligence",
+    "checked_at": "2026-12-14T10:10:00+00:00",
+    "status": "failed",
+    "fallback_used": true,
+    "cache_hit": false,
+    "data": [
+      {
+        "timestamp": "2026-12-14T00:00:00+00:00",
+        "interest": 65
+      }
+    ]
+  }
+}
