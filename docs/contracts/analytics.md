@@ -1281,3 +1281,62 @@ The example illustrates the response structure. Other metrics are returned when 
 - Time buckets use the timestamp's own hour; account-timezone conversion is not currently performed.
 - Missing metrics are excluded rather than treated as zero.
 - Topic quality depends on the topic labels supplied by the caller.
+## Post Diagnosis
+
+### Endpoint
+
+`GET /workspaces/{workspace_id}/posts/{post_id}/diagnosis`
+
+Returns a rule-based diagnosis of an individual social media post by comparing its performance with comparable posts from the same account.
+
+### Response fields
+
+The endpoint returns six fields:
+
+| Field | Description |
+|---|---|
+| `observed_performance` | Actual available metrics for the selected post. |
+| `benchmark` | Comparable-group details and metric statistics. |
+| `explaining_factors` | Factors associated with the observed performance. |
+| `evidence` | Metric-level comparisons, percentiles, z-scores, and performance flags. |
+| `corrective_actions` | Suggested actions based on the comparison. |
+| `confidence_indicator` | Confidence level based on the available comparison data. |
+
+### Comparable-group selection
+
+Posts are compared using the following attributes:
+
+- Account
+- Platform
+- Format
+- Topic
+- Publishing-time bucket
+
+The diagnosis engine excludes the target post from its comparison group. It uses the configured minimum group size to determine whether sufficient comparison data is available.
+
+### Performance evaluation
+
+The engine evaluates available metrics, including:
+
+- Views
+- Reach
+- Impressions
+- Likes
+- Comments
+- Shares
+
+Percentile ranks and z-scores help identify unusually strong, unusually weak, or typical performance.
+
+### Confidence and limitations
+
+The confidence indicator reflects the amount of comparable data and the number of metrics that can be evaluated.
+
+Diagnosis explanations describe statistical associations, not proven causes. Corrective actions are suggestions for further review and testing, not guarantees of improved performance.
+
+When comparable data is insufficient, the endpoint returns an insufficient-data benchmark, a low confidence indicator, and a recommendation to collect more comparable data.
+
+### Example fixture
+
+A representative response is available at:
+
+`fixtures/analytics/post_diagnosis.json`

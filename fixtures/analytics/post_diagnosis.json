@@ -1,0 +1,185 @@
+{
+  "description": "Verified post diagnosis example generated using the actual diagnosis engine.",
+  "input": {
+    "target": {
+      "id": "post-3",
+      "account_id": "account-1",
+      "platform": "youtube",
+      "format": "video",
+      "topic": "education",
+      "time_bucket": "evening",
+      "views": 300,
+      "reach": 300,
+      "impressions": 300,
+      "likes": 30,
+      "comments": 10,
+      "shares": 5
+    },
+    "comparable_posts": [
+      {
+        "id": "post-1",
+        "account_id": "account-1",
+        "platform": "youtube",
+        "format": "video",
+        "topic": "education",
+        "time_bucket": "evening",
+        "views": 100,
+        "reach": 100,
+        "impressions": 100,
+        "likes": 10,
+        "comments": 10,
+        "shares": 5
+      },
+      {
+        "id": "post-2",
+        "account_id": "account-1",
+        "platform": "youtube",
+        "format": "video",
+        "topic": "education",
+        "time_bucket": "evening",
+        "views": 200,
+        "reach": 200,
+        "impressions": 200,
+        "likes": 20,
+        "comments": 10,
+        "shares": 5
+      },
+      {
+        "id": "post-4",
+        "account_id": "account-1",
+        "platform": "youtube",
+        "format": "video",
+        "topic": "education",
+        "time_bucket": "evening",
+        "views": 250,
+        "reach": 250,
+        "impressions": 250,
+        "likes": 25,
+        "comments": 10,
+        "shares": 5
+      }
+    ]
+  },
+  "expected_response": {
+    "observed_performance": {
+      "views": 300.0,
+      "reach": 300.0,
+      "impressions": 300.0,
+      "likes": 30.0,
+      "comments": 10.0,
+      "shares": 5.0
+    },
+    "benchmark": {
+      "status": "ok",
+      "sample_size": 3,
+      "comparison_group": {
+        "account_id": "account-1",
+        "platform": "youtube",
+        "format": "video",
+        "topic": "education",
+        "time_bucket": "evening"
+      },
+      "metrics": {
+        "views": {
+          "status": "ok",
+          "mean": 183.33333333333334,
+          "median": 200.0,
+          "sample_size": 3
+        },
+        "reach": {
+          "status": "ok",
+          "mean": 183.33333333333334,
+          "median": 200.0,
+          "sample_size": 3
+        },
+        "impressions": {
+          "status": "ok",
+          "mean": 183.33333333333334,
+          "median": 200.0,
+          "sample_size": 3
+        },
+        "likes": {
+          "status": "ok",
+          "mean": 18.333333333333332,
+          "median": 20.0,
+          "sample_size": 3
+        },
+        "comments": {
+          "status": "ok",
+          "mean": 10.0,
+          "median": 10.0,
+          "sample_size": 3
+        },
+        "shares": {
+          "status": "ok",
+          "mean": 5.0,
+          "median": 5.0,
+          "sample_size": 3
+        }
+      }
+    },
+    "explaining_factors": [
+      "views is unusually strong compared with similar posts.",
+      "reach is unusually strong compared with similar posts.",
+      "impressions is unusually strong compared with similar posts.",
+      "likes is unusually strong compared with similar posts."
+    ],
+    "evidence": [
+      {
+        "metric": "views",
+        "observed_value": 300.0,
+        "percentile": 100.0,
+        "z_score": 1.87,
+        "comparison_sample_size": 3,
+        "performance_flag": "unusually_strong"
+      },
+      {
+        "metric": "reach",
+        "observed_value": 300.0,
+        "percentile": 100.0,
+        "z_score": 1.87,
+        "comparison_sample_size": 3,
+        "performance_flag": "unusually_strong"
+      },
+      {
+        "metric": "impressions",
+        "observed_value": 300.0,
+        "percentile": 100.0,
+        "z_score": 1.87,
+        "comparison_sample_size": 3,
+        "performance_flag": "unusually_strong"
+      },
+      {
+        "metric": "likes",
+        "observed_value": 30.0,
+        "percentile": 100.0,
+        "z_score": 1.87,
+        "comparison_sample_size": 3,
+        "performance_flag": "unusually_strong"
+      },
+      {
+        "metric": "comments",
+        "observed_value": 10.0,
+        "percentile": 50.0,
+        "z_score": 0.0,
+        "comparison_sample_size": 3,
+        "performance_flag": "typical"
+      },
+      {
+        "metric": "shares",
+        "observed_value": 5.0,
+        "percentile": 50.0,
+        "z_score": 0.0,
+        "comparison_sample_size": 3,
+        "performance_flag": "typical"
+      }
+    ],
+    "corrective_actions": [
+      "Study which content characteristics may be associated with stronger views.",
+      "Study which content characteristics may be associated with stronger reach.",
+      "Study which content characteristics may be associated with stronger impressions.",
+      "Study which content characteristics may be associated with stronger likes."
+    ],
+    "confidence_indicator": "moderate"
+  }
+}
