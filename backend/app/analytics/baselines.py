@@ -1,12 +1,11 @@
 """Account-level performance baselines for comparable social media posts."""
 
+import math
 from collections.abc import Iterable, Mapping
 from datetime import datetime
-import math
 from typing import Any
 
 import pandas as pd
-
 
 DEFAULT_MIN_GROUP_SIZE = 3
 
@@ -64,7 +63,7 @@ def _get_time_bucket(post: Mapping[str, Any]) -> str:
         if isinstance(published_at, datetime):
             moment = published_at
         elif isinstance(published_at, str):
-            moment = datetime.fromisoformat(published_at.strip().replace("Z", "+00:00"))
+            moment = datetime.fromisoformat(published_at.strip())
         else:
             return "unknown"
     except ValueError:
@@ -185,7 +184,7 @@ def calculate_baselines(
 
             stats = {
                 "status": "ok",
-                "sample_size": int(len(values)),
+                "sample_size": len(values),
                 "mean": mean,
                 "median": median,
                 "std_dev": std_dev,

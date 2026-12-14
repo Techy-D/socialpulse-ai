@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import random
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from uuid import NAMESPACE_URL, uuid5
 
 PLATFORMS = ("youtube", "instagram", "linkedin")
@@ -14,7 +14,11 @@ SEED_NAMESPACE = "socialpulse-ai-demo-v1"
 BRAND_PROFILES = {
     "Northstar Organics": {
         "products": ("aloe vera face wash", "herbal moisturizer", "daily skincare"),
-        "topics": ("a gentle cleansing routine", "everyday self-care", "new skincare essentials"),
+        "topics": (
+            "a gentle cleansing routine",
+            "everyday self-care",
+            "new skincare essentials",
+        ),
     },
     "UrbanNest Living": {
         "products": ("space-saving shelves", "modular furniture", "smart lighting"),
@@ -22,7 +26,11 @@ BRAND_PROFILES = {
     },
 }
 GENERIC_BRAND_PROFILE = {
-    "products": ("everyday essentials", "thoughtful product details", "a new collection"),
+    "products": (
+        "everyday essentials",
+        "thoughtful product details",
+        "a new collection",
+    ),
     "topics": ("daily routines", "practical design", "customer experiences"),
 }
 
@@ -274,14 +282,20 @@ SENTIMENT_SCORE_RANGES = {
 }
 
 
-def make_post_content(brand_name: str, platform: str, post_index: int, rng: random.Random) -> str:
+def make_post_content(
+    brand_name: str, platform: str, post_index: int, rng: random.Random
+) -> str:
     """Build a varied post in the assigned platform's voice and brand context."""
     profile = BRAND_PROFILES.get(brand_name, GENERIC_BRAND_PROFILE)
     template = POST_TEMPLATES[platform][post_index % len(POST_TEMPLATES[platform])]
     product = profile["products"][rng.randrange(len(profile["products"]))]
     topic = profile["topics"][rng.randrange(len(profile["topics"]))]
-    tag = "NorthstarOrganics" if brand_name == "Northstar Organics" else (
-        "UrbanNestLiving" if brand_name == "UrbanNest Living" else "EverydayLiving"
+    tag = (
+        "NorthstarOrganics"
+        if brand_name == "Northstar Organics"
+        else (
+            "UrbanNestLiving" if brand_name == "UrbanNest Living" else "EverydayLiving"
+        )
     )
     content = template.format(brand=brand_name, product=product, topic=topic, tag=tag)
     if brand_name not in content:
@@ -302,8 +316,7 @@ def generate_demo_data(owner_id: str, brand_names: tuple[str, str]) -> dict:
     sentiment_rng = random.Random(20261207)
     comment_rng = random.Random(20261208)
     score_rng = random.Random(20261209)
-    now = datetime(2026, 12, 4, 12, 0, tzinfo=timezone.utc)
-
+    now = datetime(2026, 12, 4, 12, 0, tzinfo=UTC)
 
     def sid(kind: str, key: str) -> str:
         return stable_id(kind, f"{owner_id}:{key}")
@@ -327,9 +340,7 @@ def generate_demo_data(owner_id: str, brand_names: tuple[str, str]) -> dict:
     workspace_ids: list[str] = []
 
     for brand_index, brand_name in enumerate(brand_names, start=1):
-        workspace_id = stable_id(
-            "workspace", f"{owner_id}:brand-{brand_index}"
-        )
+        workspace_id = stable_id("workspace", f"{owner_id}:brand-{brand_index}")
         workspace_ids.append(workspace_id)
         data["workspaces"].append(
             {
@@ -371,7 +382,9 @@ def generate_demo_data(owner_id: str, brand_names: tuple[str, str]) -> dict:
                 {
                     "id": post_id,
                     "social_account_id": account_ids[platform],
-                    "content": make_post_content(brand_name, platform, post_index, post_rng),
+                    "content": make_post_content(
+                        brand_name, platform, post_index, post_rng
+                    ),
                     "post_type": ("image", "carousel", "text", "video")[post_index % 4],
                     "status": "published",
                     "published_at": published_at.isoformat(),
@@ -404,9 +417,11 @@ def generate_demo_data(owner_id: str, brand_names: tuple[str, str]) -> dict:
                 sentiment = sentiment_rng.choices(
                     SENTIMENT_WEIGHTS, weights=SENTIMENT_WEIGHT_VALUES, k=1
                 )[0]
-                brand_comments = BRAND_FEEDBACK_TEXT.get(brand_name, {}).get(
-                    language, {}
-                ).get(sentiment, ())
+                brand_comments = (
+                    BRAND_FEEDBACK_TEXT.get(brand_name, {})
+                    .get(language, {})
+                    .get(sentiment, ())
+                )
                 content = comment_rng.choice(
                     FEEDBACK_TEXT[language][sentiment] + brand_comments
                 )

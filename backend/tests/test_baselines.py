@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+
 import pytest
 
 from app.analytics.baselines import calculate_baselines
