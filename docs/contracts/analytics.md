@@ -1,3 +1,4 @@
+
 # Analytics API contract
 
 Posting habits, best posting times and evidence-backed strategy analysis for a workspace's published posts.
@@ -985,3 +986,4 @@ Implementation references:
 - `backend/app/llm/schemas/strategy_explanation.py`
 - `backend/app/llm/agents/strategy_agent.py`
 - `backend/app/api/v1/analytics.py`
+
