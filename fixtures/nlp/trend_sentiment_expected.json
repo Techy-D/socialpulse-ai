@@ -1,0 +1,390 @@
+{
+  "positive_trend": {
+    "keyword": "Metro Line Extension",
+    "total_items": 12,
+    "analyzed_count": 10,
+    "skipped": {
+      "missing_text": 1,
+      "unsupported_language": 1
+    },
+    "reused_seeded_count": 10,
+    "inferred_count": 0,
+    "distribution": {
+      "positive": {
+        "count": 7,
+        "proportion": 0.7
+      },
+      "negative": {
+        "count": 2,
+        "proportion": 0.2
+      },
+      "neutral": {
+        "count": 1,
+        "proportion": 0.1
+      },
+      "low_confidence": {
+        "count": 0,
+        "proportion": 0.0
+      }
+    },
+    "mixed": {
+      "is_mixed": false,
+      "count": 0,
+      "proportion": 0.0
+    },
+    "by_source": {
+      "post": {
+        "positive": {
+          "count": 2,
+          "proportion": 1.0
+        },
+        "negative": {
+          "count": 0,
+          "proportion": 0.0
+        },
+        "neutral": {
+          "count": 0,
+          "proportion": 0.0
+        },
+        "low_confidence": {
+          "count": 0,
+          "proportion": 0.0
+        }
+      },
+      "comment": {
+        "positive": {
+          "count": 5,
+          "proportion": 0.625
+        },
+        "negative": {
+          "count": 2,
+          "proportion": 0.25
+        },
+        "neutral": {
+          "count": 1,
+          "proportion": 0.125
+        },
+        "low_confidence": {
+          "count": 0,
+          "proportion": 0.0
+        }
+      }
+    },
+    "risk": {
+      "level": "low",
+      "score": 0,
+      "reasons": [
+        "No division, backlash, or dominant negativity detected."
+      ]
+    }
+  },
+  "negative_trend": {
+    "keyword": "Water Supply Disruption",
+    "total_items": 11,
+    "analyzed_count": 10,
+    "skipped": {
+      "missing_language": 1
+    },
+    "reused_seeded_count": 10,
+    "inferred_count": 0,
+    "distribution": {
+      "positive": {
+        "count": 1,
+        "proportion": 0.1
+      },
+      "negative": {
+        "count": 8,
+        "proportion": 0.8
+      },
+      "neutral": {
+        "count": 1,
+        "proportion": 0.1
+      },
+      "low_confidence": {
+        "count": 0,
+        "proportion": 0.0
+      }
+    },
+    "mixed": {
+      "is_mixed": false,
+      "count": 0,
+      "proportion": 0.0
+    },
+    "by_source": {
+      "post": {
+        "positive": {
+          "count": 0,
+          "proportion": 0.0
+        },
+        "negative": {
+          "count": 2,
+          "proportion": 1.0
+        },
+        "neutral": {
+          "count": 0,
+          "proportion": 0.0
+        },
+        "low_confidence": {
+          "count": 0,
+          "proportion": 0.0
+        }
+      },
+      "comment": {
+        "positive": {
+          "count": 1,
+          "proportion": 0.125
+        },
+        "negative": {
+          "count": 6,
+          "proportion": 0.75
+        },
+        "neutral": {
+          "count": 1,
+          "proportion": 0.125
+        },
+        "low_confidence": {
+          "count": 0,
+          "proportion": 0.0
+        }
+      }
+    },
+    "risk": {
+      "level": "low",
+      "score": 1,
+      "reasons": [
+        "Negative-dominant (80%, avg confidence 0.91); not risky without division or backlash."
+      ]
+    }
+  },
+  "neutral_trend": {
+    "keyword": "Monetary Policy Announcement",
+    "total_items": 10,
+    "analyzed_count": 10,
+    "skipped": {},
+    "reused_seeded_count": 10,
+    "inferred_count": 0,
+    "distribution": {
+      "positive": {
+        "count": 1,
+        "proportion": 0.1
+      },
+      "negative": {
+        "count": 1,
+        "proportion": 0.1
+      },
+      "neutral": {
+        "count": 6,
+        "proportion": 0.6
+      },
+      "low_confidence": {
+        "count": 2,
+        "proportion": 0.2
+      }
+    },
+    "mixed": {
+      "is_mixed": false,
+      "count": 0,
+      "proportion": 0.0
+    },
+    "by_source": {
+      "post": {
+        "positive": {
+          "count": 0,
+          "proportion": 0.0
+        },
+        "negative": {
+          "count": 0,
+          "proportion": 0.0
+        },
+        "neutral": {
+          "count": 2,
+          "proportion": 1.0
+        },
+        "low_confidence": {
+          "count": 0,
+          "proportion": 0.0
+        }
+      },
+      "comment": {
+        "positive": {
+          "count": 1,
+          "proportion": 0.125
+        },
+        "negative": {
+          "count": 1,
+          "proportion": 0.125
+        },
+        "neutral": {
+          "count": 4,
+          "proportion": 0.5
+        },
+        "low_confidence": {
+          "count": 2,
+          "proportion": 0.25
+        }
+      }
+    },
+    "risk": {
+      "level": "low",
+      "score": 0,
+      "reasons": [
+        "No division, backlash, or dominant negativity detected."
+      ]
+    }
+  },
+  "mixed_trend": {
+    "keyword": "Toll Fee Hike",
+    "total_items": 10,
+    "analyzed_count": 10,
+    "skipped": {},
+    "reused_seeded_count": 10,
+    "inferred_count": 0,
+    "distribution": {
+      "positive": {
+        "count": 4,
+        "proportion": 0.4
+      },
+      "negative": {
+        "count": 4,
+        "proportion": 0.4
+      },
+      "neutral": {
+        "count": 2,
+        "proportion": 0.2
+      },
+      "low_confidence": {
+        "count": 0,
+        "proportion": 0.0
+      }
+    },
+    "mixed": {
+      "is_mixed": true,
+      "count": 8,
+      "proportion": 0.8
+    },
+    "by_source": {
+      "post": {
+        "positive": {
+          "count": 1,
+          "proportion": 0.5
+        },
+        "negative": {
+          "count": 1,
+          "proportion": 0.5
+        },
+        "neutral": {
+          "count": 0,
+          "proportion": 0.0
+        },
+        "low_confidence": {
+          "count": 0,
+          "proportion": 0.0
+        }
+      },
+      "comment": {
+        "positive": {
+          "count": 3,
+          "proportion": 0.375
+        },
+        "negative": {
+          "count": 3,
+          "proportion": 0.375
+        },
+        "neutral": {
+          "count": 2,
+          "proportion": 0.25
+        },
+        "low_confidence": {
+          "count": 0,
+          "proportion": 0.0
+        }
+      }
+    },
+    "risk": {
+      "level": "medium",
+      "score": 2,
+      "reasons": [
+        "Divided: 40% positive vs 40% negative reactions."
+      ]
+    }
+  },
+  "backlash_risk": {
+    "keyword": "Bus Pass Price Revision",
+    "total_items": 11,
+    "analyzed_count": 10,
+    "skipped": {
+      "missing_text": 1
+    },
+    "reused_seeded_count": 10,
+    "inferred_count": 0,
+    "distribution": {
+      "positive": {
+        "count": 5,
+        "proportion": 0.5
+      },
+      "negative": {
+        "count": 4,
+        "proportion": 0.4
+      },
+      "neutral": {
+        "count": 1,
+        "proportion": 0.1
+      },
+      "low_confidence": {
+        "count": 0,
+        "proportion": 0.0
+      }
+    },
+    "mixed": {
+      "is_mixed": true,
+      "count": 9,
+      "proportion": 0.9
+    },
+    "by_source": {
+      "post": {
+        "positive": {
+          "count": 4,
+          "proportion": 0.8
+        },
+        "negative": {
+          "count": 0,
+          "proportion": 0.0
+        },
+        "neutral": {
+          "count": 1,
+          "proportion": 0.2
+        },
+        "low_confidence": {
+          "count": 0,
+          "proportion": 0.0
+        }
+      },
+      "comment": {
+        "positive": {
+          "count": 1,
+          "proportion": 0.2
+        },
+        "negative": {
+          "count": 4,
+          "proportion": 0.8
+        },
+        "neutral": {
+          "count": 0,
+          "proportion": 0.0
+        },
+        "low_confidence": {
+          "count": 0,
+          "proportion": 0.0
+        }
+      }
+    },
+    "risk": {
+      "level": "high",
+      "score": 4,
+      "reasons": [
+        "Divided: 50% positive vs 40% negative reactions.",
+        "Backlash pattern: 80% of comments negative vs 0% of posts."
+      ]
+    }
+  }
+}
