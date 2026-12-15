@@ -9,3 +9,5 @@ litellm
 celery[redis]
 pytest-asyncio
 pandas
+torch
+transformers
