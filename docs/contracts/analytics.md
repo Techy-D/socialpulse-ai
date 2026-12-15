@@ -1518,3 +1518,46 @@ The pure calculation layer is implemented in `backend/app/analytics/dashboard_ov
 It supports `day` and `week` trend granularities. Daily granularity is limited to resolved periods of at most 366 days. These are calculation-layer capabilities; the current HTTP endpoint exposes weekly granularity only.
 
 The calculation layer reuses the existing posting-habits and posting-time-analysis helpers for period resolution, timestamp parsing, snapshot validation and engagement calculations.
+
+### Dashboard insights
+
+The dashboard overview response also includes an `insights` object containing deterministic performance summaries.
+
+#### Top and bottom posts
+
+- `top_posts`: Up to five posts with the highest valid engagement rates.
+- `bottom_posts`: Up to five posts with the lowest valid engagement rates.
+- Posts without a valid metric snapshot or usable engagement rate are excluded.
+- Each entry includes the post ID, account ID, platform, post type, publication timestamp, engagement rate, denominator source and available metric totals.
+- Engagement rates are rounded to two decimal places.
+- Ties are resolved using post ID for deterministic ordering.
+
+#### Format comparison
+
+`format_comparison` groups analyzed posts by their normalized post type.
+
+Each format includes:
+- `published_posts`: Number of eligible published posts.
+- `analyzed_posts`: Number of posts with a valid engagement rate.
+- `average_engagement_rate`: Mean engagement rate, rounded to two decimal places, or `null` when unavailable.
+
+#### Account breakdown
+
+`account_breakdown` groups the same performance summary by social account ID. Each account includes its published-post count, analyzed-post count and average engagement rate.
+
+#### Sentiment summary
+
+The `sentiment` object contains:
+- `analyzed_feedback`: Number of feedback items with a sentiment result.
+- `counts`: Number of analyzed feedback items for each sentiment label.
+- `average_scores`: Average available sentiment score for each label, rounded to four decimal places.
+
+Only the latest sentiment result for each feedback item is included. Feedback without a sentiment result is not counted.
+
+#### Workspace isolation
+
+Feedback is restricted to the requested workspace and its eligible posts. Sentiment results are loaded only for those workspace-scoped feedback records. Feedback belonging to another workspace or unrelated posts must not affect the dashboard summary.
+
+#### Limitations
+
+These insights are deterministic summaries of available database records. They do not establish causal relationships between content format and performance. Missing metric data or sentiment results are not fabricated.
