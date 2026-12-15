@@ -1,0 +1,621 @@
+{
+  "positive_trend": {
+    "description": "Mostly positive reception with minor complaints; two comments are skipped. All items carry valid seeded predictions, so no inference engine is needed.",
+    "keyword": "Metro Line Extension",
+    "posts": [
+      {
+        "id": "p1",
+        "content": "The new metro extension has cut my commute from 70 minutes to 35. Really impressed with the stations.",
+        "language": "en",
+        "sentiment": {
+          "sentiment_label": "positive",
+          "sentiment_score": 0.96,
+          "language": "en"
+        }
+      },
+      {
+        "id": "p2",
+        "content": "मेट्रो की नई लाइन से रोज़ का आना-जाना बहुत आसान हो गया है। स्टेशन साफ और सुरक्षित हैं।",
+        "language": "hi",
+        "sentiment": {
+          "sentiment_label": "positive",
+          "sentiment_score": 0.93,
+          "language": "hi"
+        }
+      }
+    ],
+    "comments": [
+      {
+        "id": "c1",
+        "text": "Smooth ride and on time. Congratulations to the whole team!",
+        "language": "en",
+        "sentiment": {
+          "sentiment_label": "positive",
+          "sentiment_score": 0.95,
+          "language": "en"
+        },
+        "post_id": "p1"
+      },
+      {
+        "id": "c2",
+        "text": "बहुत बढ़िया सुविधा है, धन्यवाद!",
+        "language": "hi",
+        "sentiment": {
+          "sentiment_label": "positive",
+          "sentiment_score": 0.91,
+          "language": "hi"
+        },
+        "post_id": "p2"
+      },
+      {
+        "id": "c3",
+        "text": "मेट्रोमुळे प्रवासाचा वेळ खूप वाचतो, खूप छान सुविधा आहे.",
+        "language": "mr",
+        "sentiment": {
+          "sentiment_label": "positive",
+          "sentiment_score": 0.9,
+          "language": "mr"
+        },
+        "post_id": "p2"
+      },
+      {
+        "id": "c4",
+        "text": "Stations are clean and the staff is helpful.",
+        "language": "en",
+        "sentiment": {
+          "sentiment_label": "positive",
+          "sentiment_score": 0.89,
+          "language": "en"
+        },
+        "post_id": "p1"
+      },
+      {
+        "id": "c5",
+        "text": "अब ऑफिस पहुँचना पहले से कहीं आसान है।",
+        "language": "hi",
+        "sentiment": {
+          "sentiment_label": "positive",
+          "sentiment_score": 0.87,
+          "language": "hi"
+        },
+        "post_id": "p2"
+      },
+      {
+        "id": "c6",
+        "text": "Does anyone know the train timings for Sunday?",
+        "language": "en",
+        "sentiment": {
+          "sentiment_label": "neutral",
+          "sentiment_score": 0.88,
+          "language": "en"
+        },
+        "post_id": "p1"
+      },
+      {
+        "id": "c7",
+        "text": "Ticket price is a bit high for daily travel.",
+        "language": "en",
+        "sentiment": {
+          "sentiment_label": "negative",
+          "sentiment_score": 0.72,
+          "language": "en"
+        },
+        "post_id": "p1"
+      },
+      {
+        "id": "c8",
+        "text": "रविवारी गर्दी खूप असते, थोडी अडचण होते.",
+        "language": "mr",
+        "sentiment": {
+          "sentiment_label": "negative",
+          "sentiment_score": 0.74,
+          "language": "mr"
+        },
+        "post_id": "p2"
+      },
+      {
+        "id": "c9",
+        "text": null,
+        "language": "en",
+        "sentiment": {
+          "sentiment_label": "positive",
+          "sentiment_score": 0.9,
+          "language": "en"
+        },
+        "post_id": "p1"
+      },
+      {
+        "id": "c10",
+        "text": "Service excellent, merci !",
+        "language": "fr",
+        "sentiment": {
+          "sentiment_label": "positive",
+          "sentiment_score": 0.92,
+          "language": "fr"
+        },
+        "post_id": "p1"
+      }
+    ]
+  },
+  "negative_trend": {
+    "description": "One-sided negativity (not divided, no backlash); one comment skipped for a malformed seed with no language. All items carry valid seeded predictions, so no inference engine is needed.",
+    "keyword": "Water Supply Disruption",
+    "posts": [
+      {
+        "id": "p1",
+        "content": "No water supply in our ward for three days now. Tankers are charging double.",
+        "language": "en",
+        "sentiment": {
+          "sentiment_label": "negative",
+          "sentiment_score": 0.97,
+          "language": "en"
+        }
+      },
+      {
+        "id": "p2",
+        "content": "तीन दिन से हमारे इलाके में पानी की सप्लाई बंद है। कोई जवाब देने वाला नहीं।",
+        "language": "hi",
+        "sentiment": {
+          "sentiment_label": "negative",
+          "sentiment_score": 0.94,
+          "language": "hi"
+        }
+      }
+    ],
+    "comments": [
+      {
+        "id": "c1",
+        "text": "Third day without water. This is unacceptable.",
+        "language": "en",
+        "sentiment": {
+          "sentiment_label": "negative",
+          "sentiment_score": 0.92,
+          "language": "en"
+        },
+        "post_id": "p1"
+      },
+      {
+        "id": "c2",
+        "text": "बच्चों और बुज़ुर्गों को सबसे ज़्यादा परेशानी हो रही है।",
+        "language": "hi",
+        "sentiment": {
+          "sentiment_label": "negative",
+          "sentiment_score": 0.9,
+          "language": "hi"
+        },
+        "post_id": "p2"
+      },
+      {
+        "id": "c3",
+        "text": "तीन दिवस झाले, अजून पाणी आलेले नाही.",
+        "language": "mr",
+        "sentiment": {
+          "sentiment_label": "negative",
+          "sentiment_score": 0.88,
+          "language": "mr"
+        },
+        "post_id": "p2"
+      },
+      {
+        "id": "c4",
+        "text": "Complaint filed twice, still no response from the authorities.",
+        "language": "en",
+        "sentiment": {
+          "sentiment_label": "negative",
+          "sentiment_score": 0.86,
+          "language": "en"
+        },
+        "post_id": "p1"
+      },
+      {
+        "id": "c5",
+        "text": "टँकरचे दर खूप वाढले आहेत, सामान्य माणसाने काय करावे?",
+        "language": "mr",
+        "sentiment": {
+          "sentiment_label": "negative",
+          "sentiment_score": 0.94,
+          "language": "mr"
+        },
+        "post_id": "p1"
+      },
+      {
+        "id": "c6",
+        "text": "पानी के बिना रोज़ का काम करना मुश्किल हो गया है।",
+        "language": "hi",
+        "sentiment": {
+          "sentiment_label": "negative",
+          "sentiment_score": 0.9,
+          "language": "hi"
+        },
+        "post_id": "p2"
+      },
+      {
+        "id": "c7",
+        "text": "Is there an official update on when supply will resume?",
+        "language": "en",
+        "sentiment": {
+          "sentiment_label": "neutral",
+          "sentiment_score": 0.85,
+          "language": "en"
+        },
+        "post_id": "p1"
+      },
+      {
+        "id": "c8",
+        "text": "Thanks to the volunteers distributing free water near the market.",
+        "language": "en",
+        "sentiment": {
+          "sentiment_label": "positive",
+          "sentiment_score": 0.78,
+          "language": "en"
+        },
+        "post_id": "p1"
+      },
+      {
+        "id": "c9",
+        "text": "Water finally came back in my area.",
+        "sentiment": {
+          "sentiment_label": "positive",
+          "sentiment_score": 1.7
+        }
+      }
+    ]
+  },
+  "neutral_trend": {
+    "description": "Informational discussion with two low-confidence predictions that must not count as negative/positive or mixed. All items carry valid seeded predictions, so no inference engine is needed.",
+    "keyword": "Monetary Policy Announcement",
+    "posts": [
+      {
+        "id": "p1",
+        "content": "The central bank will announce its monetary policy decision tomorrow morning.",
+        "language": "en",
+        "sentiment": {
+          "sentiment_label": "neutral",
+          "sentiment_score": 0.9,
+          "language": "en"
+        }
+      },
+      {
+        "id": "p2",
+        "content": "केंद्रीय बैंक कल सुबह अपनी मौद्रिक नीति की घोषणा करेगा।",
+        "language": "hi",
+        "sentiment": {
+          "sentiment_label": "neutral",
+          "sentiment_score": 0.86,
+          "language": "hi"
+        }
+      }
+    ],
+    "comments": [
+      {
+        "id": "c1",
+        "text": "What time is the press conference scheduled?",
+        "language": "en",
+        "sentiment": {
+          "sentiment_label": "neutral",
+          "sentiment_score": 0.91,
+          "language": "en"
+        },
+        "post_id": "p1"
+      },
+      {
+        "id": "c2",
+        "text": "क्या यह घोषणा सीधे प्रसारित की जाएगी?",
+        "language": "hi",
+        "sentiment": {
+          "sentiment_label": "neutral",
+          "sentiment_score": 0.87,
+          "language": "hi"
+        },
+        "post_id": "p2"
+      },
+      {
+        "id": "c3",
+        "text": "धोरण जाहीर झाल्यावर अधिकृत सारांश कुठे मिळेल?",
+        "language": "mr",
+        "sentiment": {
+          "sentiment_label": "neutral",
+          "sentiment_score": 0.89,
+          "language": "mr"
+        },
+        "post_id": "p2"
+      },
+      {
+        "id": "c4",
+        "text": "Sharing the official schedule for everyone's reference.",
+        "language": "en",
+        "sentiment": {
+          "sentiment_label": "neutral",
+          "sentiment_score": 0.84,
+          "language": "en"
+        },
+        "post_id": "p1"
+      },
+      {
+        "id": "c5",
+        "text": "Hoping for good news for home loan borrowers.",
+        "language": "en",
+        "sentiment": {
+          "sentiment_label": "positive",
+          "sentiment_score": 0.81,
+          "language": "en"
+        },
+        "post_id": "p1"
+      },
+      {
+        "id": "c6",
+        "text": "महंगाई पर कोई ठोस कदम नहीं दिखता।",
+        "language": "hi",
+        "sentiment": {
+          "sentiment_label": "negative",
+          "sentiment_score": 0.77,
+          "language": "hi"
+        },
+        "post_id": "p2"
+      },
+      {
+        "id": "c7",
+        "text": "Could go either way, hard to say.",
+        "language": "en",
+        "sentiment": {
+          "sentiment_label": "positive",
+          "sentiment_score": 0.41,
+          "language": "en"
+        },
+        "post_id": "p1"
+      },
+      {
+        "id": "c8",
+        "text": "बघूया काय होते ते, सांगणे कठीण आहे.",
+        "language": "mr",
+        "sentiment": {
+          "sentiment_label": "negative",
+          "sentiment_score": 0.48,
+          "language": "mr"
+        },
+        "post_id": "p2"
+      }
+    ]
+  },
+  "mixed_trend": {
+    "description": "Genuinely divided feedback: equal positive and negative shares. The first post uses its title because content is empty. All items carry valid seeded predictions, so no inference engine is needed.",
+    "keyword": "Toll Fee Hike",
+    "posts": [
+      {
+        "id": "p1",
+        "content": "",
+        "language": "en",
+        "sentiment": {
+          "sentiment_label": "positive",
+          "sentiment_score": 0.88,
+          "language": "en"
+        },
+        "title": "Higher toll fees will fund better road maintenance"
+      },
+      {
+        "id": "p2",
+        "content": "टोल शुल्क बढ़ाना आम लोगों पर बोझ है, पहले सड़कों की हालत सुधारें।",
+        "language": "hi",
+        "sentiment": {
+          "sentiment_label": "negative",
+          "sentiment_score": 0.9,
+          "language": "hi"
+        }
+      }
+    ],
+    "comments": [
+      {
+        "id": "c1",
+        "text": "Better roads are worth paying a little extra.",
+        "language": "en",
+        "sentiment": {
+          "sentiment_label": "positive",
+          "sentiment_score": 0.86,
+          "language": "en"
+        },
+        "post_id": "p1"
+      },
+      {
+        "id": "c2",
+        "text": "अगर सड़कें अच्छी होंगी तो यह बढ़ोतरी ठीक है।",
+        "language": "hi",
+        "sentiment": {
+          "sentiment_label": "positive",
+          "sentiment_score": 0.83,
+          "language": "hi"
+        },
+        "post_id": "p1"
+      },
+      {
+        "id": "c3",
+        "text": "रस्ते चांगले झाले तर थोडा जास्त टोल द्यायला हरकत नाही.",
+        "language": "mr",
+        "sentiment": {
+          "sentiment_label": "positive",
+          "sentiment_score": 0.8,
+          "language": "mr"
+        },
+        "post_id": "p1"
+      },
+      {
+        "id": "c4",
+        "text": "Daily commuters will bear the brunt of this hike.",
+        "language": "en",
+        "sentiment": {
+          "sentiment_label": "negative",
+          "sentiment_score": 0.91,
+          "language": "en"
+        },
+        "post_id": "p2"
+      },
+      {
+        "id": "c5",
+        "text": "रोज़ सफर करने वालों के लिए यह बहुत महंगा पड़ेगा।",
+        "language": "hi",
+        "sentiment": {
+          "sentiment_label": "negative",
+          "sentiment_score": 0.88,
+          "language": "hi"
+        },
+        "post_id": "p2"
+      },
+      {
+        "id": "c6",
+        "text": "टोलमध्ये वाढ करण्याआधी रस्त्यांची दुरुस्ती करा.",
+        "language": "mr",
+        "sentiment": {
+          "sentiment_label": "negative",
+          "sentiment_score": 0.85,
+          "language": "mr"
+        },
+        "post_id": "p2"
+      },
+      {
+        "id": "c7",
+        "text": "When does the new rate come into effect?",
+        "language": "en",
+        "sentiment": {
+          "sentiment_label": "neutral",
+          "sentiment_score": 0.87,
+          "language": "en"
+        },
+        "post_id": "p1"
+      },
+      {
+        "id": "c8",
+        "text": "नई दरें किस तारीख से लागू होंगी?",
+        "language": "hi",
+        "sentiment": {
+          "sentiment_label": "neutral",
+          "sentiment_score": 0.82,
+          "language": "hi"
+        },
+        "post_id": "p2"
+      }
+    ]
+  },
+  "backlash_risk": {
+    "description": "Upbeat official posts met with mostly negative comments; one whitespace-only comment is skipped. All items carry valid seeded predictions, so no inference engine is needed.",
+    "keyword": "Bus Pass Price Revision",
+    "posts": [
+      {
+        "id": "p1",
+        "content": "Excited to announce expanded routes and new buses under the revised bus pass scheme!",
+        "language": "en",
+        "sentiment": {
+          "sentiment_label": "positive",
+          "sentiment_score": 0.92,
+          "language": "en"
+        }
+      },
+      {
+        "id": "p2",
+        "content": "Monthly passes now cover all city routes, including the new night services.",
+        "language": "en",
+        "sentiment": {
+          "sentiment_label": "positive",
+          "sentiment_score": 0.9,
+          "language": "en"
+        }
+      },
+      {
+        "id": "p3",
+        "content": "नई बस पास योजना में अब सभी शहर मार्ग शामिल हैं।",
+        "language": "hi",
+        "sentiment": {
+          "sentiment_label": "positive",
+          "sentiment_score": 0.89,
+          "language": "hi"
+        }
+      },
+      {
+        "id": "p4",
+        "content": "नवीन बस पास योजनेत आता सर्व शहर मार्गांचा समावेश आहे.",
+        "language": "mr",
+        "sentiment": {
+          "sentiment_label": "positive",
+          "sentiment_score": 0.87,
+          "language": "mr"
+        }
+      },
+      {
+        "id": "p5",
+        "content": "The revised bus pass rates take effect from the first of next month.",
+        "language": "en",
+        "sentiment": {
+          "sentiment_label": "neutral",
+          "sentiment_score": 0.85,
+          "language": "en"
+        }
+      }
+    ],
+    "comments": [
+      {
+        "id": "c1",
+        "text": "Pass price doubled and they call it an expansion. Students cannot afford this.",
+        "language": "en",
+        "sentiment": {
+          "sentiment_label": "negative",
+          "sentiment_score": 0.93,
+          "language": "en"
+        },
+        "post_id": "p1"
+      },
+      {
+        "id": "c2",
+        "text": "पास की कीमत दोगुनी कर दी, रोज़ आने-जाने वालों के साथ अन्याय है।",
+        "language": "hi",
+        "sentiment": {
+          "sentiment_label": "negative",
+          "sentiment_score": 0.91,
+          "language": "hi"
+        },
+        "post_id": "p3"
+      },
+      {
+        "id": "c3",
+        "text": "विद्यार्थ्यांना हे दर परवडत नाहीत, निर्णय मागे घ्या.",
+        "language": "mr",
+        "sentiment": {
+          "sentiment_label": "negative",
+          "sentiment_score": 0.9,
+          "language": "mr"
+        },
+        "post_id": "p4"
+      },
+      {
+        "id": "c4",
+        "text": "New routes are nice but nobody asked for a 100 percent price hike.",
+        "language": "en",
+        "sentiment": {
+          "sentiment_label": "negative",
+          "sentiment_score": 0.88,
+          "language": "en"
+        },
+        "post_id": "p2"
+      },
+      {
+        "id": "c5",
+        "text": "The new night service is genuinely useful for shift workers.",
+        "language": "en",
+        "sentiment": {
+          "sentiment_label": "positive",
+          "sentiment_score": 0.79,
+          "language": "en"
+        },
+        "post_id": "p1"
+      },
+      {
+        "id": "c6",
+        "text": "   ",
+        "language": "en",
+        "sentiment": {
+          "sentiment_label": "negative",
+          "sentiment_score": 0.9,
+          "language": "en"
+        },
+        "post_id": "p1"
+      }
+    ]
+  }
+}

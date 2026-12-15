@@ -401,3 +401,232 @@ The return value is the number of rows reported in the Supabase response.
 $env:PYTHONPATH="backend"
 pytest backend/tests/test_trend_persistence.py -q
 ```
+
+## Day 9 — Trend Sentiment and Risk Flags
+
+### Purpose
+
+Summarize audience sentiment for one trend keyword from its normalized posts and comments, and attach an explainable risk flag. The function reuses seeded sentiment predictions where valid and otherwise delegates to the existing `SentimentInferenceEngine`. It makes no live API calls and no database writes.
+
+### Python module
+
+`backend/app/nlp/trend_sentiment.py`
+
+### Function
+
+```python
+analyze_trend_sentiment(
+    keyword: str,
+    posts: Sequence[Mapping[str, Any]] | None = None,
+    comments: Sequence[Mapping[str, Any]] | None = None,
+    *,
+    engine: SentimentInferenceEngine | None = None,
+    default_language: str | None = None,
+    min_confidence: float = 0.55,
+) -> TrendSentimentResult
+```
+
+```python
+result = analyze_trend_sentiment(
+    "Bus Pass Price Revision",
+    posts,
+    comments,
+    default_language="en",
+)
+```
+
+| Parameter | Default | Description |
+|---|---|---|
+| `keyword` | required | Trend keyword. Must be a non-empty string; returned stripped. |
+| `posts` | `None` | Normalized posts. `None` is treated as empty. |
+| `comments` | `None` | Normalized comments. `None` is treated as empty. |
+| `engine` | `None` | Inference engine to use. If omitted and inference is needed, a default `SentimentInferenceEngine` is created lazily. No model is loaded when every item is seeded or skipped. |
+| `default_language` | `None` | Language used when an item and its parent post declare none. Must be `en`, `hi` or `mr` if provided. |
+| `min_confidence` | `0.55` | Predictions with a score below this value are `low_confidence`. Must be between 0 and 1 inclusive. |
+
+The function raises `ValueError` for an empty or non-string `keyword`, a `min_confidence` outside 0–1, or an unsupported `default_language`. Bad items, invalid predictions and inference failures never raise; they are skipped and counted.
+
+### Input items
+
+Items are normalized post and comment mappings (or objects exposing the same attributes).
+
+| Item | Analyzed text | Other fields used |
+|---|---|---|
+| Post | `content`, falling back to `title` | `id`, `language`, seeded sentiment |
+| Comment | `text`, falling back to `content` | `post_id`, `language`, seeded sentiment |
+
+Text is normalized with `normalize_text`. A missing, non-string or blank value is unusable and the next fallback field is tried.
+
+### Seeded sentiment format
+
+A seeded prediction may be placed directly on the item or in a nested `sentiment` mapping:
+
+```json
+{
+  "id": "c1",
+  "post_id": "p1",
+  "text": "Smooth ride and on time.",
+  "language": "en",
+  "sentiment": {
+    "sentiment_label": "positive",
+    "sentiment_score": 0.95,
+    "language": "en"
+  }
+}
+```
+
+A seeded prediction is valid when `sentiment_label` is `negative`, `neutral` or `positive` (case and surrounding whitespace ignored) and `sentiment_score` is a finite number from 0 to 1 (booleans are rejected).
+
+- A valid seeded prediction on an item with usable text is reused without calling the engine, and needs no language.
+- It is not reused when the item's own `language` differs from the seeded `language`; the item is sent to inference instead.
+- An invalid seeded prediction is ignored and the item is sent to inference.
+- A seeded prediction on an item with no usable text is not reused or counted; the item is skipped as `missing_text`.
+
+### Supported languages and language resolution
+
+Supported languages are `en`, `hi` and `mr`, matched without regard to case or surrounding whitespace through the model registry. No language detection is performed.
+
+Language is resolved in this order:
+
+1. The item's own `language`.
+2. The seeded sentiment's `language`.
+3. For comments, the parent post's declared language, matched by comment `post_id` and post `id`. This applies even when the parent post has no usable text. An unsupported parent language is not inherited.
+4. `default_language`.
+
+A declared language that is not supported rejects the item as `unsupported_language`; the default is not used as a substitute.
+
+### Inference and confidence
+
+Items without a reusable seeded prediction are grouped by language and sent to `SentimentInferenceEngine.predict`, one call per language. Each result is validated with the same label and score rules as seeded predictions. Invalid results are skipped as `invalid_prediction`. If a language group raises an error or returns the wrong number of results, all items in that group are skipped as `inference_failed` and other languages continue.
+
+A prediction whose score is below `min_confidence` (default `0.55`; a score equal to the threshold is confident) is counted as `low_confidence`. This applies to seeded and inferred predictions. Low-confidence predictions are not counted as positive, negative, neutral or mixed.
+
+### Response format
+
+| Field | Description |
+|---|---|
+| `keyword` | Stripped keyword. |
+| `total_items` | Number of posts plus comments supplied. |
+| `analyzed_count` | Items with a validated prediction. |
+| `skipped` | Count of skipped items by reason. Empty when none. |
+| `reused_seeded_count` | Analyzed items that used a seeded prediction. |
+| `inferred_count` | Analyzed items predicted by the engine. |
+| `distribution` | Overall counts and proportions. |
+| `mixed` | Trend-level mixed-reaction summary. |
+| `by_source` | The same distribution shape for `post` and `comment`. |
+| `risk` | Risk level, score and reasons. |
+
+`total_items` always equals `analyzed_count` plus the sum of `skipped`.
+
+`distribution` and each `by_source` entry contain `positive`, `negative`, `neutral` and `low_confidence`, each as `{"count", "proportion"}`:
+
+- Counts sum to the analyzed count for that scope (overall, posts or comments).
+- Proportions use that scope's analyzed count as the denominator, have four decimal places, and are adjusted so they sum to exactly 1.0. When nothing was analyzed, all proportions are 0.0.
+
+### Mixed reactions
+
+`mixed` is `{"is_mixed", "count", "proportion"}` and is separate from `distribution`.
+
+Reactions are mixed when positive and negative reactions are each at least 25% of confident predictions (positive, negative and neutral; `low_confidence` is excluded). When mixed, `count` is the number of positive plus negative reactions and `proportion` is `count` divided by `analyzed_count`. Otherwise `is_mixed` is `false`, `count` is `0` and `proportion` is `0.0`.
+
+### Risk flag
+
+`risk` is `{"level", "score", "reasons"}`. Level is `low`, `medium`, `high` or `insufficient_data`.
+
+Fewer than 5 confident predictions give `insufficient_data` with score 0 and one reason. Otherwise the score is the sum of these signals, with shares calculated over confident predictions:
+
+| Signal | Points | Condition |
+|---|---|---|
+| Divided | +2 | `mixed.is_mixed` is true. |
+| Backlash | +2 | At least 3 confident posts and 3 confident comments; at least 50% of comments are negative and at most 25% of posts are negative. |
+| Negative-dominant | +1 | At least 50% of confident predictions are negative. |
+
+Level is `high` for a score of 3 or more, `medium` for 2, and `low` for 0 or 1. Negative sentiment alone scores at most 1, so it is never treated as controversy or risk by itself.
+
+Low-confidence handling: when at least 40% of analyzed predictions are `low_confidence`, a reason is added. When at least 50% are and the level is `high`, the level is lowered to `medium` and a reason is added; the score is unchanged.
+
+Reason formats:
+
+- `Divided: {pos} positive vs {neg} negative reactions.`
+- `Backlash pattern: {comment_neg} of comments negative vs {post_neg} of posts.`
+- `Negative-dominant ({neg}, avg confidence {avg}); not risky without division or backlash.`
+- `{low} of predictions are low-confidence.`
+- `Level capped at medium due to low prediction confidence.`
+- `No division, backlash, or dominant negativity detected.`
+- `Only {n} confident prediction(s) out of {total} analyzed; need 5.`
+
+Percentages are rounded to whole numbers and the average confidence to two decimal places.
+
+### Skipped items
+
+| Reason | Cause |
+|---|---|
+| `unsupported_language` | The item's own or seeded language is not `en`, `hi` or `mr`. |
+| `missing_text` | No usable text, including items that carry a seeded prediction. |
+| `missing_language` | No seeded prediction to reuse and no language from the item, its parent post or `default_language`. |
+| `invalid_prediction` | The engine returned an invalid label or score. |
+| `inference_failed` | The engine failed, or returned the wrong number of results, for that language group. |
+
+Empty or `None` inputs are valid: the result has zero counts, zero proportions, `mixed.is_mixed` of `false` and an `insufficient_data` risk level.
+
+### Example response
+
+```json
+{
+  "keyword": "Bus Pass Price Revision",
+  "total_items": 11,
+  "analyzed_count": 10,
+  "skipped": {
+    "missing_text": 1
+  },
+  "reused_seeded_count": 10,
+  "inferred_count": 0,
+  "distribution": {
+    "positive": {"count": 5, "proportion": 0.5},
+    "negative": {"count": 4, "proportion": 0.4},
+    "neutral": {"count": 1, "proportion": 0.1},
+    "low_confidence": {"count": 0, "proportion": 0.0}
+  },
+  "mixed": {
+    "is_mixed": true,
+    "count": 9,
+    "proportion": 0.9
+  },
+  "by_source": {
+    "post": {
+      "positive": {"count": 4, "proportion": 0.8},
+      "negative": {"count": 0, "proportion": 0.0},
+      "neutral": {"count": 1, "proportion": 0.2},
+      "low_confidence": {"count": 0, "proportion": 0.0}
+    },
+    "comment": {
+      "positive": {"count": 1, "proportion": 0.2},
+      "negative": {"count": 4, "proportion": 0.8},
+      "neutral": {"count": 0, "proportion": 0.0},
+      "low_confidence": {"count": 0, "proportion": 0.0}
+    }
+  },
+  "risk": {
+    "level": "high",
+    "score": 4,
+    "reasons": [
+      "Divided: 50% positive vs 40% negative reactions.",
+      "Backlash pattern: 80% of comments negative vs 0% of posts."
+    ]
+  }
+}
+```
+
+### Fixtures
+
+- `fixtures/nlp/trend_sentiment_inputs.json`: Sample input scenarios, keyed by case name. Each case has a `keyword`, `posts` and `comments`, with seeded sentiment predictions so no inference engine is needed. The `description` field is explanatory only and is not a function input.
+- `fixtures/nlp/trend_sentiment_expected.json`: The expected sentiment and risk output for each scenario, using the same case names and the response format above.
+
+The fixtures contain illustrative demo data. They are not live API responses.
+
+### Known limitations
+
+- Only the top predicted label and its score are available, so low confidence does not show which classes were close.
+- Every analyzed item has equal weight; engagement metrics such as likes or reach are not used.
+- Thresholds (confidence, minimum sample size, mixed, backlash and negative-dominance shares, low-confidence warning and cap) are module-level constants, not request parameters.
+- Results are returned to the caller only; nothing is persisted.
