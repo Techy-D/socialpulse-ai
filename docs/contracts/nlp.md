@@ -252,3 +252,152 @@ response handling and error mapping.
 - The registry tracks explicitly recorded status; it does not independently
   verify external platform availability.
 - Real LinkedIn API integration remains future work.
+
+## Day 7 — Trend Collectors
+
+### Purpose
+
+Collect keyword trend information from Google Trends and public YouTube search results. Each collection records its source, query, check timestamp, status, cache information, and returned data.
+
+### Python module
+
+`backend/app/nlp/trend_collectors.py`
+
+### Functions
+
+#### Google Trends
+
+```python
+collector = TrendCollector()
+
+result = collector.collect_google_trends(
+    "artificial intelligence",
+    geo="IN",
+    timeframe="now 7-d",
+)
+```
+
+Collects Google search interest over time using `pytrends`.
+
+#### YouTube Search
+
+```python
+collector = TrendCollector(youtube_api_key="YOUR_API_KEY")
+
+result = collector.collect_youtube_search(
+    "artificial intelligence",
+    region="IN",
+    limit=10,
+)
+```
+
+Uses the YouTube Data API search endpoint to retrieve public video search results ordered by view count.
+
+Note: This is YouTube search discovery, not an official YouTube Trending feed.
+
+### Response format
+
+```json
+{
+  "source": "google_trends",
+  "query": "artificial intelligence",
+  "checked_at": "2026-12-14T10:00:00+00:00",
+  "status": "checked",
+  "fallback_used": false,
+  "cache_hit": false,
+  "data": [
+    {
+      "timestamp": "2026-12-14T00:00:00+00:00",
+      "interest": 81
+    }
+  ]
+}
+```
+
+### Status and fallback behaviour
+
+- `checked`: The live provider returned a valid list.
+- `failed`: The live provider failed or the YouTube API key is unavailable.
+- `fallback_used`: Indicates whether seeded data was returned after a failure.
+- `cache_hit`: Indicates whether the result came from the in-memory TTL cache.
+- `checked_at`: UTC timestamp of the collection attempt.
+
+Failed results are not cached. Successful results are cached for 900 seconds by default.
+
+### Configuration
+
+- Google Trends dependency: `pytrends`
+- YouTube API key: `YOUTUBE_API_KEY`
+- YouTube API key is optional; without it, YouTube collection reports a failed status and can return seeded fallback data.
+
+### Testing
+
+Run the focused tests:
+
+```powershell
+$env:PYTHONPATH="backend"
+pytest backend/tests/test_trend_collectors.py -q
+```
+
+Sample outputs are stored in:
+
+`fixtures/nlp/trend_collectors_sample.json`
+
+### Known limitations
+
+- Google Trends availability depends on the upstream service.
+- YouTube search results are not an official trending ranking.
+- The cache is in-memory and is not shared between application workers.
+- Seeded fallback data is supplied by the caller.
+## Day 7 — Trend Persistence
+
+Python module: `backend/app/nlp/trend_persistence.py`
+
+### Function
+
+`persist_trend_status(client, *, workspace_id, collection, region="IN")`
+
+Persists one keyword-level collection status record to the Supabase `trends` table.
+
+The function requires:
+- An injected Supabase client.
+- An explicit, non-empty workspace ID.
+- A collection containing `source`, `query`, `checked_at` and `status`.
+- A status of `checked` or `failed`.
+
+### Database field mapping
+
+| Collection field | Database field |
+|---|---|
+| `query` | `keyword` |
+| `source` | `source` |
+| `status` | `source_status` |
+| `checked_at` | `checked_at` |
+| `region` argument | `region` |
+| `workspace_id` argument | `workspace_id` |
+
+The function uses an insert, not an upsert. The current trends table does not define a natural unique key for collection observations.
+
+The return value is the number of rows reported in the Supabase response.
+
+### Persistence scope and limitations
+
+- This function persists keyword-level collection status only.
+- Google Trends historical observations remain in collector output; their individual observation timestamps are not stored in the current trends schema.
+- YouTube video metadata remains in collector output and is not converted into numeric `trend_value`.
+- The `momentum` field is not populated by this function.
+- The workspace ID in sample fixtures is illustrative only.
+- Persistence tests use a mocked Supabase client. They do not perform live database writes.
+- Live persistence requires project-lead approval and an approved workspace. Do not use the illustrative fixture workspace ID for writes.
+
+### References
+
+- Persistence fixture: `fixtures/nlp/trend_persistence_sample.json`
+- Persistence tests: `backend/tests/test_trend_persistence.py`
+
+### Test command
+
+```powershell
+$env:PYTHONPATH="backend"
+pytest backend/tests/test_trend_persistence.py -q
+```

@@ -1,0 +1,27 @@
+
+{
+  "description": "Sample keyword-level trend persistence records. These are fixtures only and are not live database rows.",
+  "records": [
+    {
+      "workspace_id": "22222222-2222-2222-2222-222222222222",
+      "keyword": "AI tools",
+      "source": "google_trends",
+      "region": "IN",
+      "source_status": "checked",
+      "checked_at": "2026-12-14T10:00:00+00:00"
+    },
+    {
+      "workspace_id": "22222222-2222-2222-2222-222222222222",
+      "keyword": "AI education",
+      "source": "youtube_search",
+      "region": "IN",
+      "source_status": "failed",
+      "checked_at": "2026-12-14T10:05:00+00:00"
+    }
+  ],
+  "limitations": [
+    "Historical Google Trends observation timestamps are not stored in the current trends table.",
+    "YouTube video metadata remains in collector output and is not stored as numeric trend_value.",
+    "The fixture workspace ID is illustrative and must not be used for live writes."
+  ]
+}
