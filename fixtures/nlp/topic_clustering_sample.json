@@ -1,0 +1,28 @@
+{
+  "documents": [
+    {
+      "document_id": "feedback-001",
+      "text": "My order arrived much later than expected.",
+      "post_id": "post-001",
+      "product_id": "product-001",
+      "platform": "instagram",
+      "language": "en"
+    },
+    {
+      "document_id": "feedback-002",
+      "text": "Delivery was delayed and shipping took too long.",
+      "post_id": "post-002",
+      "product_id": "product-001",
+      "platform": "instagram",
+      "language": "en"
+    },
+    {
+      "document_id": "feedback-003",
+      "text": "The product quality is excellent.",
+      "post_id": "post-003",
+      "product_id": "product-002",
+      "platform": "youtube",
+      "language": "en"
+    }
+  ]
+}
