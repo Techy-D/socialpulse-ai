@@ -129,3 +129,206 @@ python -m json.tool fixtures\nlp\trend_persistence_sample.json > $null
 4. Momentum classification is a separate implementation task.
 5. The cache is in-memory and is not shared across workers.
 6. Live persistence is pending project-lead approval and an approved workspace.
+
+
+## Day 8 — Trend Classification Engine
+
+### Overview
+
+The Day 8 implementation adds a deterministic time-series classification layer on top of the existing Day 7 trend collectors.
+
+It converts Google Trends observations into:
+- Momentum classification.
+- Growth and decline indicators.
+- Data-quality warnings.
+- Qualitative confidence labels.
+- A structured, serializable classification result.
+
+The implementation is deliberately separated from collection and persistence.
+
+### Architecture
+
+```text
+TrendCollector
+     |
+     v
+Google Trends collection response
+     |
+     v
+trend_classifier.py
+     |
+     +---- Source and status validation
+     |
+     v
+trend_analysis.py
+     |
+     +---- Timestamp validation
+     +---- UTC normalization
+     +---- Duplicate resolution
+     +---- Chronological sorting
+     +---- Indicator calculation
+     |
+     v
+trend_rules.py
+     |
+     +---- Emerging
+     +---- Growing
+     +---- Stable
+     +---- Declining
+     +---- Insufficient data
+     |
+     v
+TrendClassification
+     |
+     v
+JSON-compatible result via to_dict()
+```
+
+### Implementation files
+
+| File | Responsibility |
+|---|---|
+| `backend/app/nlp/trend_models.py` | Immutable data models and result serialization |
+| `backend/app/nlp/trend_analysis.py` | Input validation, normalization, and mathematical indicators |
+| `backend/app/nlp/trend_rules.py` | Classification thresholds and decision rules |
+| `backend/app/nlp/trend_classifier.py` | Public interface, collection validation, and result assembly |
+| `backend/tests/test_trend_classifier.py` | Automated classifier tests |
+
+### How to use
+
+```python
+from app.nlp.trend_classifier import classify_trend
+
+collection = {
+    "source": "google_trends",
+    "query": "artificial intelligence",
+    "status": "checked",
+    "fallback_used": False,
+    "cache_hit": False,
+    "data": [
+        {
+            "timestamp": "2026-01-01T00:00:00+00:00",
+            "interest": 20,
+        },
+        {
+            "timestamp": "2026-01-08T00:00:00+00:00",
+            "interest": 25,
+        },
+        {
+            "timestamp": "2026-01-15T00:00:00+00:00",
+            "interest": 40,
+        },
+        {
+            "timestamp": "2026-01-22T00:00:00+00:00",
+            "interest": 55,
+        },
+    ],
+}
+
+result = classify_trend(collection)
+
+print(result.momentum)
+print(result.indicators.absolute_change)
+print(result.to_dict())
+```
+
+The example is illustrative synthetic input. The classifier does not make an API request.
+
+### Classification interpretation
+
+| Momentum | Interpretation |
+|---|---|
+| `emerging` | Relatively low initial interest followed by a substantial increase |
+| `growing` | Meaningful positive change |
+| `stable` | Sufficient data without meaningful directional change |
+| `declining` | Meaningful negative change |
+| `insufficient_data` | Too few observations or unavailable required indicators |
+
+### Data-quality handling
+
+The classifier distinguishes between live observations and seeded fallback observations.
+
+A failed collection without fallback data returns an insufficient-data classification with failed quality status.
+
+A failed collection with usable fallback observations can still be classified, but:
+- `fallback_used` remains true.
+- Quality status is `seeded_fallback`.
+- Confidence is `low`.
+- A warning identifies the fallback source.
+
+Invalid observation data produces an insufficient-data result with a validation warning rather than an unhandled validation exception.
+
+### Indicators
+
+The engine calculates:
+- Early comparison-window average.
+- Recent comparison-window average.
+- Absolute change.
+- Percentage change where the initial average is nonzero.
+- Population standard deviation.
+- Direction.
+- Observation count and time boundaries.
+
+A zero initial average is handled separately to avoid division by zero.
+
+### Confidence interpretation
+
+Confidence labels are heuristic quality indicators:
+
+- `high`: at least 12 observations, volatility at most 25, and no fallback.
+- `moderate`: at least 8 observations and no fallback.
+- `low`: sufficient observations without meeting the higher thresholds, or any fallback-based classification.
+- `unavailable`: insufficient observations.
+
+These labels are not statistical confidence intervals.
+
+### Fixtures
+
+The following synthetic fixtures are available:
+
+| Fixture | Purpose |
+|---|---|
+| `trend_classification_sample.json` | Representative growing-series collector response |
+| `trend_classification_scenarios.json` | Expected momentum outcomes |
+| `trend_classification_edge_cases.json` | Validation and data-quality scenarios |
+| `trend_classification_expected.json` | Result contract and expected interpretations |
+
+### How to test
+
+Run from the repository root in CMD:
+
+```cmd
+set PYTHONPATH=backend
+
+pytest backend\tests\test_trend_classifier.py -q
+
+ruff check backend\app\nlp backend\tests\test_trend_classifier.py
+
+python -m json.tool fixtures\nlp\trend_classification_sample.json > NUL
+python -m json.tool fixtures\nlp\trend_classification_scenarios.json > NUL
+python -m json.tool fixtures\nlp\trend_classification_edge_cases.json > NUL
+python -m json.tool fixtures\nlp\trend_classification_expected.json > NUL
+```
+
+### Integration boundaries
+
+The classifier currently consumes the collector response format but does not invoke `TrendCollector` internally.
+
+It does not:
+- Persist classifications.
+- Write to Supabase.
+- Modify the existing trends schema.
+- Treat YouTube search results as time-series observations.
+- Perform scheduled collection.
+- Predict future interest.
+
+The existing persistence function remains responsible for keyword-level collection status only.
+
+### Known gaps and future work
+
+1. Evaluate classification thresholds against a larger representative dataset.
+2. Add fixture-driven tests that load the scenario JSON directly.
+3. Consider interval-aware resampling if future sources provide irregular time series.
+4. Evaluate additional trend-quality measures before introducing statistical confidence.
+5. Design historical observation persistence separately, with an approved database contract.
+6. Integrate classification into a higher-level API or scheduled workflow only after its interface and operational requirements are approved.

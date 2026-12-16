@@ -630,3 +630,213 @@ The fixtures contain illustrative demo data. They are not live API responses.
 - Every analyzed item has equal weight; engagement metrics such as likes or reach are not used.
 - Thresholds (confidence, minimum sample size, mixed, backlash and negative-dominance shares, low-confidence warning and cap) are module-level constants, not request parameters.
 - Results are returned to the caller only; nothing is persisted.
+## Day 8 — Trend Time-Series Classification
+
+### Purpose
+
+Classify Google Trends interest-over-time observations into one of five outcomes:
+
+- `emerging`
+- `growing`
+- `stable`
+- `declining`
+- `insufficient_data`
+
+The classifier is a deterministic computation layer. It does not collect external data, persist records, or modify the Supabase database.
+
+### Python modules
+
+| Module | Responsibility |
+|---|---|
+| `backend/app/nlp/trend_models.py` | Typed observation, indicator, and classification models |
+| `backend/app/nlp/trend_analysis.py` | Timestamp validation, normalization, sorting, duplicate resolution, and indicator calculations |
+| `backend/app/nlp/trend_rules.py` | Momentum thresholds and classification decisions |
+| `backend/app/nlp/trend_classifier.py` | Public classifier interface and collection-response orchestration |
+
+### Public interface
+
+```python
+from app.nlp.trend_classifier import classify_trend
+
+result = classify_trend(collection)
+
+payload = result.to_dict()
+```
+
+The function accepts a collector response mapping with:
+
+- `source`
+- `query`
+- `status`
+- `fallback_used`
+- `cache_hit`
+- `data`
+
+The `data` field must contain timestamped Google Trends observations:
+
+```json
+[
+  {
+    "timestamp": "2026-01-01T00:00:00+00:00",
+    "interest": 25
+  },
+  {
+    "timestamp": "2026-01-08T00:00:00+00:00",
+    "interest": 40
+  }
+]
+```
+
+Only Google Trends time-series observations are supported. YouTube video search metadata is not a normalized time series and must not be passed as trend observations.
+
+### Validation and normalization
+
+The analysis layer:
+
+- Requires timezone-aware ISO-8601 timestamps.
+- Normalizes timestamps to UTC.
+- Requires numeric interest values in the inclusive range 0–100.
+- Rejects boolean, non-numeric, non-finite, and out-of-range interest values.
+- Sorts observations chronologically.
+- Resolves duplicate timestamps by retaining the last occurrence in input order.
+- Emits warnings for duplicate timestamps and irregular observation intervals.
+
+Invalid observation series are not classified.
+
+### Indicator calculations
+
+Minimum observations: `4`.
+
+The analysis calculates:
+
+| Indicator | Meaning |
+|---|---|
+| `observation_count` | Number of unique observations |
+| `first_timestamp` | Earliest normalized timestamp |
+| `last_timestamp` | Latest normalized timestamp |
+| `early_average` | Average interest in the initial comparison window |
+| `recent_average` | Average interest in the recent comparison window |
+| `absolute_change` | Recent average minus early average |
+| `percentage_change` | Relative change against the early average |
+| `volatility` | Population standard deviation of all observations |
+| `direction` | `up`, `down`, `flat`, or `unknown` |
+| `baseline_zero` | Indicates whether the early average is zero |
+
+The comparison window is the larger of two observations or one third of the available observation count, rounded down.
+
+Percentage change is `null` when the early average is zero. The classifier uses a separate emerging rule in that case to avoid division by zero.
+
+### Classification rules
+
+The current configurable thresholds are defined in `trend_rules.py`.
+
+| Rule | Threshold |
+|---|---|
+| Minimum observations | 4 |
+| Minimum absolute change | 8 points |
+| Minimum percentage change | 20% |
+| Emerging initial average | At most 20 |
+| Emerging absolute increase | At least 10 points |
+| Emerging recent average | At least 30 |
+| Zero-baseline emerging recent average | At least 15 |
+
+Classification order:
+
+1. Insufficient observations or missing required indicators produce `insufficient_data`.
+2. A zero baseline with sufficient recent interest can produce `emerging`.
+3. A low initial average with a substantial increase can produce `emerging`.
+4. Meaningful positive percentage and absolute changes produce `growing`.
+5. Meaningful negative percentage and absolute changes produce `declining`.
+6. Other sufficiently populated series are classified as `stable`.
+
+Thresholds are initial deterministic heuristics and require evaluation against representative real-world data before production use.
+
+### Collection quality and confidence
+
+Quality statuses:
+
+- `live`: observations from a successful provider response.
+- `seeded_fallback`: observations supplied through fallback data.
+- `failed`: collection failed without usable fallback data.
+- `insufficient`: no usable classification was available.
+
+Confidence labels:
+
+- `high`
+- `moderate`
+- `low`
+- `unavailable`
+
+Confidence is a heuristic data-quality label based on observation count, volatility, and fallback usage. It is not a statistical confidence interval or a probability that the classification is correct.
+
+Fallback classifications are always assigned low confidence.
+
+### Result structure
+
+`TrendClassification` returns:
+
+- `query`
+- `source`
+- `momentum`
+- `quality_status`
+- `confidence`
+- `indicators`
+- `reasons`
+- `warnings`
+- `fallback_used`
+- `cache_hit`
+- `classified_at`
+
+The result can be converted to a JSON-compatible dictionary using `to_dict()`.
+
+### Persistence boundary
+
+Classification is not coupled to `persist_trend_status`.
+
+The existing `public.trends.momentum` constraint permits:
+
+- `emerging`
+- `growing`
+- `stable`
+- `declining`
+
+`insufficient_data` is a classifier-level outcome and must not be written into that database field.
+
+The existing trends schema does not preserve individual historical Google Trends observation timestamps. This implementation does not claim to add historical observation persistence.
+
+No live database writes are introduced by Day 8.
+
+### Fixtures
+
+- `fixtures/nlp/trend_classification_sample.json`
+- `fixtures/nlp/trend_classification_scenarios.json`
+- `fixtures/nlp/trend_classification_edge_cases.json`
+- `fixtures/nlp/trend_classification_expected.json`
+
+All classification fixtures are synthetic reference data, not live search activity.
+
+### Tests
+
+Test module:
+
+`backend/tests/test_trend_classifier.py`
+
+Run:
+
+```cmd
+set PYTHONPATH=backend
+pytest backend\tests\test_trend_classifier.py -q
+```
+
+The tests cover expected momentum outcomes, insufficient observations, zero baselines, invalid values, timestamps, duplicate observations, irregular intervals, unsupported sources, collection failures, fallback data, cache metadata, and serialization.
+
+### Known limitations
+
+- Google Trends values are normalized relative interest indices, not absolute search volumes.
+- Four observations are the minimum for classification, not a guarantee of statistical reliability.
+- Classification thresholds are heuristic and may need domain-specific calibration.
+- Irregular intervals are reported but are not resampled.
+- Volatility is descriptive and does not establish trend significance.
+- Fallback data is clearly identified and receives low confidence.
+- No historical time-series persistence or automated scheduled classification is introduced.
+- No live Google Trends or YouTube API call is required by the classifier tests.
