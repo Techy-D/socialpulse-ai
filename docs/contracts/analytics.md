@@ -1561,3 +1561,64 @@ Feedback is restricted to the requested workspace and its eligible posts. Sentim
 #### Limitations
 
 These insights are deterministic summaries of available database records. They do not establish causal relationships between content format and performance. Missing metric data or sentiment results are not fabricated.
+
+## Part 4: Product and Topic Performance
+
+### Endpoints
+
+**Product performance**
+
+`GET /api/v1/workspaces/{workspace_id}/analytics/products/{product_id}/performance`
+
+Returns historical performance for published posts whose content matches a product's meaningful name, description, or keyword terms.
+
+**Topic performance**
+
+`GET /api/v1/workspaces/{workspace_id}/analytics/topics/{topic}/performance`
+
+Returns historical performance for published posts whose content matches the supplied topic phrase or meaningful terms.
+
+### Response fields
+
+| Field | Description |
+|---|---|
+| `subject_type` | `product` or `topic` |
+| `subject_id` | Product UUID, or `null` for a topic |
+| `subject` | Product name or supplied topic |
+| `sample_size` | Number of matched published posts with a valid metric snapshot |
+| `status` | `ok` when at least one post qualifies; otherwise `insufficient_data` |
+| `metrics` | Aggregated performance statistics |
+| `attribution_method` | `content_keyword_match` |
+
+Each metric (`views`, `reach`, `impressions`, `likes`, `comments`, and `shares`) contains:
+
+- `mean`: Average value across qualifying posts.
+- `median`: Middle value across qualifying posts.
+- `total`: Sum across qualifying posts.
+
+When no qualifying posts exist, `sample_size` is `0`, `status` is `insufficient_data`, and each metric's `mean`, `median`, and `total` is `null`.
+
+### Data scope and aggregation
+
+- Products are restricted to the requested workspace.
+- Posts are loaded through social accounts belonging to that workspace.
+- Only published posts are included.
+- The latest valid metric snapshot is selected for each post.
+- Posts without a valid metric snapshot do not contribute to `sample_size` or metric aggregates.
+- Product matching uses meaningful terms from the product name, description, and keywords.
+- Topic matching uses the supplied phrase or meaningful individual terms.
+- Matching is based on post content, not a direct product-to-post database relationship.
+
+### Errors and limitations
+
+- `404`: Product does not exist in the requested workspace.
+- `422`: Invalid product UUID or blank topic.
+- `401` / `403`: Authentication or workspace authorization failure.
+
+**Attribution limitation:** `content_keyword_match` indicates inferred content relevance only. It does not establish direct product attribution, conversions, or causation.
+
+**Campaign limitation:** Campaign attribution and campaign-specific performance endpoints are not implemented by this part of the analytics module. No campaign relationship is assumed from the current database schema.
+
+### Fixture
+
+`fixtures/analytics/product_topic_performance.json` contains synthetic workspace-scoped data and expected product/topic performance responses, including workspace isolation and metric aggregation examples.

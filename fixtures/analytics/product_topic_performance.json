@@ -1,0 +1,193 @@
+{
+  "description": "Synthetic product and topic historical performance examples using content keyword matching and latest valid metric snapshots.",
+  "workspace_id": "11111111-1111-1111-1111-111111111111",
+  "other_workspace_id": "22222222-2222-2222-2222-222222222222",
+  "database": {
+    "social_accounts": [
+      {
+        "id": "aaaaaaaa-0000-0000-0000-000000000001",
+        "workspace_id": "11111111-1111-1111-1111-111111111111",
+        "platform": "instagram"
+      },
+      {
+        "id": "bbbbbbbb-0000-0000-0000-000000000001",
+        "workspace_id": "22222222-2222-2222-2222-222222222222",
+        "platform": "youtube"
+      }
+    ],
+    "products": [
+      {
+        "id": "cccccccc-0000-0000-0000-000000000001",
+        "workspace_id": "11111111-1111-1111-1111-111111111111",
+        "name": "Demo Camera",
+        "description": "A compact camera",
+        "category": "electronics",
+        "keywords": [
+          "camera",
+          "photography"
+        ]
+      }
+    ],
+    "posts": [
+      {
+        "id": "post-1",
+        "social_account_id": "aaaaaaaa-0000-0000-0000-000000000001",
+        "content": "Our new camera makes photography easier.",
+        "post_type": "video",
+        "status": "published",
+        "published_at": "2026-12-10T09:00:00+00:00",
+        "post_metrics": [
+          {
+            "recorded_at": "2026-12-11T00:00:00+00:00",
+            "views": 1000,
+            "reach": 1000,
+            "impressions": 1000,
+            "likes": 20,
+            "comments": 5,
+            "shares": 3
+          }
+        ]
+      },
+      {
+        "id": "post-2",
+        "social_account_id": "aaaaaaaa-0000-0000-0000-000000000001",
+        "content": "Capture beautiful moments with this camera.",
+        "post_type": "image",
+        "status": "published",
+        "published_at": "2026-12-11T09:00:00+00:00",
+        "post_metrics": [
+          {
+            "recorded_at": "2026-12-12T00:00:00+00:00",
+            "views": 2000,
+            "reach": 2000,
+            "impressions": 2000,
+            "likes": 20,
+            "comments": 5,
+            "shares": 3
+          }
+        ]
+      },
+      {
+        "id": "post-3",
+        "social_account_id": "bbbbbbbb-0000-0000-0000-000000000001",
+        "content": "Explore our camera collection.",
+        "post_type": "video",
+        "status": "published",
+        "published_at": "2026-12-12T09:00:00+00:00",
+        "post_metrics": [
+          {
+            "recorded_at": "2026-12-13T00:00:00+00:00",
+            "views": 9000,
+            "reach": 9000,
+            "impressions": 9000,
+            "likes": 90,
+            "comments": 25,
+            "shares": 15
+          }
+        ]
+      }
+    ]
+  },
+  "requests": {
+    "product_performance": {
+      "method": "GET",
+      "path": "/api/v1/workspaces/{workspace_id}/analytics/products/{product_id}/performance",
+      "workspace_id": "11111111-1111-1111-1111-111111111111",
+      "product_id": "cccccccc-0000-0000-0000-000000000001"
+    },
+    "topic_performance": {
+      "method": "GET",
+      "path": "/api/v1/workspaces/{workspace_id}/analytics/topics/photography/performance",
+      "workspace_id": "11111111-1111-1111-1111-111111111111"
+    }
+  },
+  "expected_responses": {
+    "product_performance": {
+      "subject_type": "product",
+      "subject_id": "cccccccc-0000-0000-0000-000000000001",
+      "subject": "Demo Camera",
+      "sample_size": 2,
+      "status": "ok",
+      "attribution_method": "content_keyword_match",
+      "metrics": {
+        "views": {
+          "mean": 1500.0,
+          "median": 1500.0,
+          "total": 3000
+        },
+        "reach": {
+          "mean": 1500.0,
+          "median": 1500.0,
+          "total": 3000
+        },
+        "impressions": {
+          "mean": 1500.0,
+          "median": 1500.0,
+          "total": 3000
+        },
+        "likes": {
+          "mean": 20.0,
+          "median": 20.0,
+          "total": 40
+        },
+        "comments": {
+          "mean": 5.0,
+          "median": 5.0,
+          "total": 10
+        },
+        "shares": {
+          "mean": 3.0,
+          "median": 3.0,
+          "total": 6
+        }
+      }
+    },
+    "topic_performance": {
+      "subject_type": "topic",
+      "subject_id": null,
+      "subject": "photography",
+      "sample_size": 1,
+      "status": "ok",
+      "attribution_method": "content_keyword_match",
+      "metrics": {
+        "views": {
+          "mean": 1000.0,
+          "median": 1000.0,
+          "total": 1000
+        },
+        "reach": {
+          "mean": 1000.0,
+          "median": 1000.0,
+          "total": 1000
+        },
+        "impressions": {
+          "mean": 1000.0,
+          "median": 1000.0,
+          "total": 1000
+        },
+        "likes": {
+          "mean": 20.0,
+          "median": 20.0,
+          "total": 20
+        },
+        "comments": {
+          "mean": 5.0,
+          "median": 5.0,
+          "total": 5
+        },
+        "shares": {
+          "mean": 3.0,
+          "median": 3.0,
+          "total": 3
+        }
+      }
+    }
+  },
+  "notes": [
+    "The other workspace post must not contribute to either result.",
+    "Only published posts with valid metric snapshots are included.",
+    "The latest valid metric snapshot is selected for each post.",
+    "Product and topic attribution is inferred from content matching, not a direct database relationship.",
+    "Campaign attribution is not represented by this fixture."
+  ]
+}
