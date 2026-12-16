@@ -840,3 +840,71 @@ The tests cover expected momentum outcomes, insufficient observations, zero base
 - Fallback data is clearly identified and receives low confidence.
 - No historical time-series persistence or automated scheduled classification is introduced.
 - No live Google Trends or YouTube API call is required by the classifier tests.
+
+## Day 6 — Audience Feedback Themes
+
+### Endpoint
+
+`POST /audience/themes?workspace_id={workspace_id}`
+
+Requires an authenticated user who is a member of the requested workspace.
+
+Request body:
+
+- `min_cluster_size`: minimum HDBSCAN cluster size (2–500).
+- `min_topic_size`: minimum BERTopic topic size (2–500).
+- `top_n_words`: number of representative topic words (1–50).
+- `language`: BERTopic language setting; defaults to `multilingual`.
+
+### Data scope
+
+The repository loads feedback using `feedback.workspace_id`.
+
+For feedback linked to a post, the post must belong to a social account in the same workspace. Feedback without a post is retained only when its own workspace ID matches.
+
+Sentiment language and metadata are included when available. Feedback text is the source text for clustering.
+
+### Pipeline
+
+1. Load workspace-scoped feedback.
+2. Normalize text and optionally remove duplicate documents.
+3. Generate embeddings through the configured embedding provider.
+4. Cluster precomputed embeddings using BERTopic and HDBSCAN.
+5. Generate readable theme labels through the shared LLM gateway.
+6. Fall back to keyword-based labels if LLM labeling fails.
+7. Evaluate clustering coverage and outliers.
+8. Return theme counts and available post/platform comparisons.
+
+### Provider boundaries
+
+- Embeddings use the `EmbeddingProvider` interface.
+- Clustering uses the `TopicClusterer` interface.
+- Theme naming uses the `ThemeLabeler` interface.
+- Gemini is the configured embedding and chat provider; provider-specific calls must remain behind these interfaces or the shared gateway.
+
+Changing embedding models may require re-embedding existing documents if vector dimensions or model semantics change.
+
+### Response
+
+The response includes:
+
+- Analysis status and document count.
+- Theme IDs, labels, descriptions, keywords and counts.
+- Theme percentages and associated document IDs.
+- Available post and platform comparisons.
+- Clustering evaluation metrics.
+- Warnings, including insufficient data and outlier information.
+
+Product comparisons are not populated until a verified feedback-to-product relationship is available.
+
+### Failure handling
+
+- `401`: missing or invalid authentication.
+- `403`: user is not a workspace member.
+- `422`: invalid analysis options.
+- `502`: analysis provider or pipeline failure.
+- `503`: repository or provider configuration unavailable.
+
+### Limitations
+
+Clustering quality depends on feedback volume, language consistency and embedding quality. Small datasets may return an `insufficient_data` result instead of themes. Outliers are not assigned to a theme.

@@ -1,0 +1,13 @@
+{
+  "document_count": 3,
+  "expected_theme": {
+    "name": "Delivery delays",
+    "count": 2,
+    "post_ids": ["post-001", "post-002"],
+    "product_ids": ["product-001"],
+    "platforms": {
+      "instagram": 2
+    }
+  },
+  "expected_outlier_count": 0
+}
