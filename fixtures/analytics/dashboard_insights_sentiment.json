@@ -1,0 +1,61 @@
+
+{
+  "feedback": [
+    {
+      "id": "feedback-1",
+      "workspace_id": "11111111-1111-4111-8111-111111111111",
+      "post_id": "ig-post-1",
+      "content": "Great post"
+    },
+    {
+      "id": "feedback-2",
+      "workspace_id": "11111111-1111-4111-8111-111111111111",
+      "post_id": "ig-post-2",
+      "content": "Useful information"
+    },
+    {
+      "id": "foreign-feedback",
+      "workspace_id": "22222222-2222-4222-8222-222222222222",
+      "post_id": "ig-post-1",
+      "content": "Foreign feedback"
+    },
+    {
+      "id": "unrelated-feedback",
+      "workspace_id": "11111111-1111-4111-8111-111111111111",
+      "post_id": "other-ws-post-1",
+      "content": "Unrelated feedback"
+    }
+  ],
+  "sentiments": [
+    {
+      "feedback_id": "feedback-1",
+      "sentiment_label": "positive",
+      "sentiment_score": 0.5,
+      "analyzed_at": "2026-03-10T10:00:00+00:00"
+    },
+    {
+      "feedback_id": "feedback-1",
+      "sentiment_label": "negative",
+      "sentiment_score": -0.8,
+      "analyzed_at": "2026-03-12T10:00:00+00:00"
+    },
+    {
+      "feedback_id": "feedback-2",
+      "sentiment_label": "positive",
+      "sentiment_score": 0.6,
+      "analyzed_at": "2026-03-11T10:00:00+00:00"
+    },
+    {
+      "feedback_id": "foreign-feedback",
+      "sentiment_label": "negative",
+      "sentiment_score": -1.0,
+      "analyzed_at": "2026-03-12T11:00:00+00:00"
+    },
+    {
+      "feedback_id": "unrelated-feedback",
+      "sentiment_label": "negative",
+      "sentiment_score": -0.9,
+      "analyzed_at": "2026-03-12T12:00:00+00:00"
+    }
+  ]
+}

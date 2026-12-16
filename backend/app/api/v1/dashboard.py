@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from postgrest.exceptions import APIError
 from pydantic import BaseModel
 
+from app.analytics.dashboard_insights import build_dashboard_insights
 from app.analytics.dashboard_overview import (
     DEFAULT_GRANULARITY,
     Granularity,
@@ -24,10 +25,7 @@ from app.db.supabase_client import get_supabase_client
 
 router = APIRouter(prefix="/workspaces/{workspace_id}/dashboard", tags=["dashboard"])
 ACCOUNTS_PAGE_SIZE = 1000
-
-
-ACCOUNTS_PAGE_SIZE = 1000
-
+FEEDBACK_PAGE_SIZE = 1000
 
 def _load_dashboard_accounts(client, workspace_id: UUID) -> dict[str, str | None]:
     """Load all social accounts belonging to the workspace."""
@@ -56,6 +54,83 @@ def _load_dashboard_accounts(client, workspace_id: UUID) -> dict[str, str | None
 
     return accounts
 
+def _load_feedback_and_sentiments(
+    workspace_id: UUID,
+    rows: list[dict],
+) -> tuple[list[dict], list[dict]]:
+    """Load feedback and sentiment results linked to this workspace's posts."""
+
+    post_ids = list({
+        str(row["id"])
+        for row in rows
+        if row.get("id") is not None
+    })
+
+    if not post_ids:
+        return [], []
+
+    client = get_supabase_client()
+
+    feedback_rows = []
+    start = 0
+
+    while True:
+        page = (
+            client.table("feedback")
+            .select("id,post_id,content,feedback_created_at")
+            .eq("workspace_id", str(workspace_id))
+            .in_("post_id", post_ids)
+            .order("id")
+            .range(start, start + FEEDBACK_PAGE_SIZE - 1)
+            .execute()
+            .data
+        ) or []
+
+        feedback_rows.extend(
+            row for row in page if isinstance(row, dict)
+        )
+
+        if len(page) < FEEDBACK_PAGE_SIZE:
+            break
+
+        start += FEEDBACK_PAGE_SIZE
+
+    feedback_ids = list({
+        str(row["id"])
+        for row in feedback_rows
+        if row.get("id") is not None
+    })
+
+    if not feedback_ids:
+        return feedback_rows, []
+
+    sentiment_rows = []
+    start = 0
+
+    while True:
+        page = (
+            client.table("sentiment_results")
+            .select(
+                "feedback_id,sentiment_label,sentiment_score,analyzed_at"
+            )
+            .in_("feedback_id", feedback_ids)
+            .order("analyzed_at")
+            .range(start, start + FEEDBACK_PAGE_SIZE - 1)
+            .execute()
+            .data
+        ) or []
+
+        sentiment_rows.extend(
+            row for row in page if isinstance(row, dict)
+        )
+
+        if len(page) < FEEDBACK_PAGE_SIZE:
+            break
+
+        start += FEEDBACK_PAGE_SIZE
+
+    return feedback_rows, sentiment_rows
+
 
 class DashboardOverviewResponse(BaseModel):
     workspace_id: UUID
@@ -67,6 +142,7 @@ class DashboardOverviewResponse(BaseModel):
     platform: str | None = None
     overview: dict[str, Any]
     platforms: list[dict[str, Any]]
+    insights: dict[str, Any]
 
 
 def _normalize_platform(value: Any) -> str | None:
@@ -165,6 +241,23 @@ def get_dashboard_overview(
     )
 
     data = overview.to_dict()
+    try:
+        feedback_rows, sentiment_rows = _load_feedback_and_sentiments(
+            workspace_id,
+            rows,
+        )
+    except (RuntimeError, APIError, httpx.HTTPError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Could not load dashboard sentiment analytics.",
+        ) from exc
+
+    insights = build_dashboard_insights(
+        rows,
+        tz,
+        feedback_rows=feedback_rows,
+        sentiment_rows=sentiment_rows,
+    )
 
     return DashboardOverviewResponse(
         workspace_id=workspace_id,
@@ -175,4 +268,5 @@ def get_dashboard_overview(
         platform=platform_filter,
         overview=data["overview"],
         platforms=data["platforms"],
+        insights=insights,
     )

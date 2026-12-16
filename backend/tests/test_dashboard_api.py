@@ -41,6 +41,16 @@ FIXTURE_PATH = (
 )
 FIXTURE = json.loads(FIXTURE_PATH.read_text(encoding="utf-8"))
 
+INSIGHTS_FIXTURE_PATH = (
+    Path(__file__).resolve().parents[2]
+    / "fixtures"
+    / "analytics"
+    / "dashboard_insights_sentiment.json"
+)
+INSIGHTS_FIXTURE = json.loads(
+    INSIGHTS_FIXTURE_PATH.read_text(encoding="utf-8")
+)
+
 WORKSPACE_ID = FIXTURE["workspace_id"]
 OTHER_WORKSPACE_ID = FIXTURE["other_workspace_id"]
 ACCOUNT_IG = "aaaaaaaa-aaaa-4aaa-8aaa-000000000001"
@@ -134,20 +144,46 @@ class FakeQuery:
         return SimpleNamespace(data=copy.deepcopy(rows), count=len(rows))
 
 
+
 class FakeSupabase:
-    def __init__(self, accounts: list[dict], posts: list[dict]):
+    def __init__(
+        self,
+        accounts: list[dict],
+        posts: list[dict],
+        feedback: list[dict] | None = None,
+        sentiments: list[dict] | None = None,
+    ):
         self.accounts = accounts
         self.posts = posts
+        self.feedback = feedback or []
+        self.sentiments = sentiments or []
         self.executions: list[tuple[str, int]] = []
 
     def table(self, name: str):
-        rows = self.accounts if "account" in name else self.posts
+        rows_by_table = {
+            "social_accounts": self.accounts,
+            "posts": self.posts,
+            "feedback": self.feedback,
+            "sentiment_results": self.sentiments,
+        }
+        rows = rows_by_table.get(name, [])
         return FakeQuery(name, rows, self.executions)
 
     def executions_for(self, kind: str) -> list[tuple[str, int]]:
-        if kind == "account":
-            return [item for item in self.executions if "account" in item[0]]
-        return [item for item in self.executions if "account" not in item[0]]
+        table_names = {
+            "account": "social_accounts",
+            "post": "posts",
+            "feedback": "feedback",
+            "sentiment": "sentiment_results",
+            "sentiment_results": "sentiment_results",
+        }
+
+        table_name = table_names.get(kind, kind)
+
+        return [
+            item for item in self.executions
+            if item[0] == table_name
+        ]
 
 
 # --------------------------------------------------------------------------
@@ -202,7 +238,8 @@ def patch_loaders(monkeypatch, accounts: dict[str, str], posts: list):
         calls["posts"].append(list(account_ids))
         return copy.deepcopy(posts)
 
-    monkeypatch.setattr(dashboard_module, "get_supabase_client", lambda: object())
+    db = FakeSupabase(accounts=[], posts=[])
+    monkeypatch.setattr(dashboard_module, "get_supabase_client", lambda: db)
     monkeypatch.setattr(dashboard_module, "_load_dashboard_accounts", fake_accounts)
     monkeypatch.setattr(dashboard_module, "_load_posts", fake_posts)
     return calls
@@ -1163,6 +1200,14 @@ class TestResponseSchema:
             "platform",
             "overview",
             "platforms",
+            "insights",
+        }
+        assert set(body["insights"]) == {
+            "top_posts",
+            "bottom_posts",
+            "format_comparison",
+            "account_breakdown",
+            "sentiment",
         }
         assert body["workspace_id"] == WORKSPACE_ID
         assert body["timezone"] == "UTC"
@@ -1392,3 +1437,53 @@ class TestEquivalentDuplicateSnapshots:
         assert group.denominator_source == "views"
         assert group.analyzed_posts == 1
         assert group.average_engagement_rate == 0.0
+
+
+class TestDashboardSentimentIntegration:
+    def test_sentiment_uses_latest_results_and_workspace_feedback(
+        self,
+        client,
+        fake_db,
+    ):
+        fake_db.feedback.extend(
+            INSIGHTS_FIXTURE["feedback"]
+        )
+        fake_db.sentiments.extend(
+            INSIGHTS_FIXTURE["sentiments"]
+        )
+
+
+        response = get_overview(client, **PERIOD)
+
+        assert response.status_code == 200
+
+        sentiment = response.json()["insights"]["sentiment"]
+
+        assert sentiment == {
+            "analyzed_feedback": 2,
+            "counts": {
+                "negative": 1,
+                "positive": 1,
+            },
+            "average_scores": {
+                "negative": -0.8,
+                "positive": 0.6,
+            },
+        }
+
+        assert fake_db.executions_for("feedback")
+        assert fake_db.executions_for("sentiment")
+
+    def test_empty_feedback_returns_empty_sentiment_summary(
+        self,
+        client,
+        fake_db,
+    ):
+        response = get_overview(client, **PERIOD)
+
+        assert response.status_code == 200
+        assert response.json()["insights"]["sentiment"] == {
+            "analyzed_feedback": 0,
+            "counts": {},
+            "average_scores": {},
+        }
