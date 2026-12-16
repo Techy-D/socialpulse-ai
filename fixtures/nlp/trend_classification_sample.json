@@ -1,0 +1,23 @@
+
+{
+  "description": "Synthetic Google Trends sample for a growing topic.",
+  "synthetic": true,
+  "collection": {
+    "source": "google_trends",
+    "query": "sustainable technology",
+    "status": "checked",
+    "fallback_used": false,
+    "cache_hit": false,
+    "data": [
+      {"timestamp": "2026-01-01T00:00:00+00:00", "interest": 20},
+      {"timestamp": "2026-01-08T00:00:00+00:00", "interest": 25},
+      {"timestamp": "2026-01-15T00:00:00+00:00", "interest": 30},
+      {"timestamp": "2026-01-22T00:00:00+00:00", "interest": 35},
+      {"timestamp": "2026-01-29T00:00:00+00:00", "interest": 42},
+      {"timestamp": "2026-02-05T00:00:00+00:00", "interest": 48},
+      {"timestamp": "2026-02-12T00:00:00+00:00", "interest": 55},
+      {"timestamp": "2026-02-19T00:00:00+00:00", "interest": 65},
+      {"timestamp": "2026-02-26T00:00:00+00:00", "interest": 70}
+    ]
+  }
+}

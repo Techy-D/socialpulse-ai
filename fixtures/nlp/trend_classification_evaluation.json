@@ -1,0 +1,106 @@
+
+[
+  {
+    "id": "stable-baseline",
+    "expected_momentum": "stable",
+    "collection": {
+      "source": "google_trends",
+      "query": "stable baseline",
+      "status": "checked",
+      "fallback_used": false,
+      "cache_hit": false,
+      "data": [
+        {"timestamp": "2026-01-01T00:00:00+00:00", "interest": 40},
+        {"timestamp": "2026-01-08T00:00:00+00:00", "interest": 41},
+        {"timestamp": "2026-01-15T00:00:00+00:00", "interest": 40},
+        {"timestamp": "2026-01-22T00:00:00+00:00", "interest": 41}
+      ]
+    }
+  },
+  {
+    "id": "emerging-interest",
+    "expected_momentum": "emerging",
+    "collection": {
+      "source": "google_trends",
+      "query": "emerging interest",
+      "status": "checked",
+      "fallback_used": false,
+      "cache_hit": false,
+      "data": [
+        {"timestamp": "2026-01-01T00:00:00+00:00", "interest": 5},
+        {"timestamp": "2026-01-08T00:00:00+00:00", "interest": 5},
+        {"timestamp": "2026-01-15T00:00:00+00:00", "interest": 30},
+        {"timestamp": "2026-01-22T00:00:00+00:00", "interest": 30}
+      ]
+    }
+  },
+  {
+    "id": "consistent-growth",
+    "expected_momentum": "growing",
+    "collection": {
+      "source": "google_trends",
+      "query": "consistent growth",
+      "status": "checked",
+      "fallback_used": false,
+      "cache_hit": false,
+      "data": [
+        {"timestamp": "2026-01-01T00:00:00+00:00", "interest": 40},
+        {"timestamp": "2026-01-08T00:00:00+00:00", "interest": 40},
+        {"timestamp": "2026-01-15T00:00:00+00:00", "interest": 60},
+        {"timestamp": "2026-01-22T00:00:00+00:00", "interest": 60}
+      ]
+    }
+  },
+  {
+    "id": "consistent-decline",
+    "expected_momentum": "declining",
+    "collection": {
+      "source": "google_trends",
+      "query": "consistent decline",
+      "status": "checked",
+      "fallback_used": false,
+      "cache_hit": false,
+      "data": [
+        {"timestamp": "2026-01-01T00:00:00+00:00", "interest": 70},
+        {"timestamp": "2026-01-08T00:00:00+00:00", "interest": 70},
+        {"timestamp": "2026-01-15T00:00:00+00:00", "interest": 40},
+        {"timestamp": "2026-01-22T00:00:00+00:00", "interest": 40}
+      ]
+    }
+  },
+  {
+    "id": "insufficient-history",
+    "expected_momentum": "insufficient_data",
+    "collection": {
+      "source": "google_trends",
+      "query": "insufficient history",
+      "status": "checked",
+      "fallback_used": false,
+      "cache_hit": false,
+      "data": [
+        {"timestamp": "2026-01-01T00:00:00+00:00", "interest": 10},
+        {"timestamp": "2026-01-08T00:00:00+00:00", "interest": 20},
+        {"timestamp": "2026-01-15T00:00:00+00:00", "interest": 30}
+      ]
+    }
+  },
+  {
+    "id": "noisy-growth",
+    "expected_momentum": "growing",
+    "collection": {
+      "source": "google_trends",
+      "query": "noisy growth",
+      "status": "checked",
+      "fallback_used": false,
+      "cache_hit": false,
+      "data": [
+        {"timestamp": "2026-01-01T00:00:00+00:00", "interest": 30},
+        {"timestamp": "2026-01-08T00:00:00+00:00", "interest": 55},
+        {"timestamp": "2026-01-15T00:00:00+00:00", "interest": 35},
+        {"timestamp": "2026-01-22T00:00:00+00:00", "interest": 65},
+        {"timestamp": "2026-01-29T00:00:00+00:00", "interest": 45},
+        {"timestamp": "2026-02-05T00:00:00+00:00", "interest": 80}
+      ]
+    }
+  }
+]

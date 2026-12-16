@@ -1,0 +1,43 @@
+
+{
+  "description": "Synthetic classification scenarios covering all momentum outcomes.",
+  "synthetic": true,
+  "scenarios": [
+    {
+      "id": "emerging-topic",
+      "query": "new technology",
+      "values": [5, 5, 30, 30],
+      "expected_momentum": "emerging"
+    },
+    {
+      "id": "growing-topic",
+      "query": "renewable energy",
+      "values": [40, 40, 60, 60],
+      "expected_momentum": "growing"
+    },
+    {
+      "id": "stable-topic",
+      "query": "traditional education",
+      "values": [40, 42, 41, 43],
+      "expected_momentum": "stable"
+    },
+    {
+      "id": "declining-topic",
+      "query": "obsolete technology",
+      "values": [70, 70, 40, 40],
+      "expected_momentum": "declining"
+    },
+    {
+      "id": "insufficient-topic",
+      "query": "limited observations",
+      "values": [10, 20, 30],
+      "expected_momentum": "insufficient_data"
+    },
+    {
+      "id": "zero-baseline",
+      "query": "newly discovered topic",
+      "values": [0, 0, 20, 20],
+      "expected_momentum": "emerging"
+    }
+  ]
+}

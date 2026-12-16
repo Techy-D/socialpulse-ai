@@ -1,0 +1,57 @@
+
+{
+  "description": "Synthetic edge cases for trend input validation and data quality.",
+  "synthetic": true,
+  "cases": [
+    {
+      "id": "unsorted-observations",
+      "condition": "Observations arrive out of chronological order.",
+      "expected_behavior": "Sort observations chronologically."
+    },
+    {
+      "id": "duplicate-timestamps",
+      "condition": "Multiple observations have the same timestamp.",
+      "expected_behavior": "Retain the last occurrence and emit a warning."
+    },
+    {
+      "id": "timezone-naive",
+      "condition": "Timestamp does not contain timezone information.",
+      "expected_behavior": "Reject the observation series."
+    },
+    {
+      "id": "invalid-interest",
+      "condition": "Interest is outside the normalized 0-100 range.",
+      "expected_behavior": "Reject the observation series."
+    },
+    {
+      "id": "non-numeric-interest",
+      "condition": "Interest contains text instead of a numeric value.",
+      "expected_behavior": "Reject the observation series."
+    },
+    {
+      "id": "zero-baseline",
+      "condition": "The early average is zero.",
+      "expected_behavior": "Avoid division by zero and use the emerging rule when its threshold is met."
+    },
+    {
+      "id": "irregular-intervals",
+      "condition": "Observation intervals are not equally spaced.",
+      "expected_behavior": "Continue analysis and emit a warning."
+    },
+    {
+      "id": "failed-collection",
+      "condition": "Collection failed without fallback observations.",
+      "expected_behavior": "Return insufficient_data with failed quality status."
+    },
+    {
+      "id": "seeded-fallback",
+      "condition": "Collection uses seeded fallback observations.",
+      "expected_behavior": "Allow classification and mark confidence low."
+    },
+    {
+      "id": "unsupported-source",
+      "condition": "Source is YouTube search metadata.",
+      "expected_behavior": "Reject classification because it is not a normalized time series."
+    }
+  ]
+}

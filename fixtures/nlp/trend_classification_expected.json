@@ -1,0 +1,59 @@
+
+{
+  "description": "Expected classification contract and synthetic reference outcomes.",
+  "synthetic": true,
+  "supported_momentum": [
+    "emerging",
+    "growing",
+    "stable",
+    "declining",
+    "insufficient_data"
+  ],
+  "quality_statuses": [
+    "live",
+    "seeded_fallback",
+    "failed",
+    "insufficient"
+  ],
+  "confidence_levels": [
+    "high",
+    "moderate",
+    "low",
+    "unavailable"
+  ],
+  "scenario_expectations": {
+    "emerging-topic": "emerging",
+    "growing-topic": "growing",
+    "stable-topic": "stable",
+    "declining-topic": "declining",
+    "insufficient-topic": "insufficient_data",
+    "zero-baseline": "emerging"
+  },
+  "indicator_contract": {
+    "observation_count": "Number of unique valid timestamps.",
+    "early_average": "Average interest in the initial comparison window.",
+    "recent_average": "Average interest in the recent comparison window.",
+    "absolute_change": "Recent average minus early average.",
+    "percentage_change": "Relative change against the early average; null when baseline is zero.",
+    "volatility": "Population standard deviation of the normalized observations.",
+    "direction": [
+      "up",
+      "down",
+      "flat",
+      "unknown"
+    ]
+  },
+  "interpretation": {
+    "emerging": "Low initial interest followed by a substantial increase.",
+    "growing": "Meaningful positive change.",
+    "stable": "No meaningful directional change.",
+    "declining": "Meaningful negative change.",
+    "insufficient_data": "Not enough valid observations or required indicators."
+  },
+  "limitations": [
+    "Google Trends interest values are normalized relative indices, not absolute search volumes.",
+    "Confidence labels are heuristic quality indicators, not statistical confidence intervals.",
+    "Synthetic fixtures do not represent live search activity.",
+    "Classification does not establish causation or predict future interest."
+  ]
+}
