@@ -908,3 +908,230 @@ Product comparisons are not populated until a verified feedback-to-product relat
 ### Limitations
 
 Clustering quality depends on feedback volume, language consistency and embedding quality. Small datasets may return an `insufficient_data` result instead of themes. Outliers are not assigned to a theme.
+
+## Day 10 — Product Relevance Scoring
+
+### Purpose
+
+Score and rank a workspace's collected trends against one product, with an
+explanation for every score. The result is returned to the caller and saved as
+the product's current trend matches.
+
+### Python modules
+
+| Module | Responsibility |
+|---|---|
+| `backend/app/api/v1/product_relevance_routes.py` | Endpoint, request and response models, orchestration, persistence |
+| `backend/app/analytics/product_relevance.py` | Pure, I/O-free scoring, ranking and explanations (`SCORING_VERSION` `1.0`) |
+| `backend/app/analytics/product_profile.py` | Product profile normalization and embedding text |
+| `backend/app/analytics/product_embedding_ingestion.py` | Product embedding generation |
+| `backend/app/analytics/product_embedding_store.py` | Supabase (PostgREST) access for products and product embeddings |
+
+### Endpoint
+
+`POST /api/v1/workspaces/{workspace_id}/products/{product_id}/relevance`
+
+Both path parameters must be valid UUIDs.
+
+### Authentication and authorization
+
+- Requires an authenticated user (`401` when authentication is missing or invalid).
+- The user must be a member of `workspace_id` (`403` otherwise), enforced by the `require_workspace` dependency before any work is done.
+- Every read and write is scoped to the path workspace. A product that belongs to another workspace is reported as not found.
+
+### Request
+
+```json
+{
+  "include_theme_analysis": true
+}
+```
+
+| Field | Type | Default | Description |
+|---|---|---|---|
+| `include_theme_analysis` | boolean | `true` | Run the existing audience theme pipeline. Theme analysis can succeed, but theme alignment is currently unavailable (see Theme alignment limitation). |
+
+The JSON body is required; send `{}` to use the default. Additional fields are rejected with `422`. Brand-safety rules cannot be supplied by the client; they are loaded server-side for the workspace.
+
+### Response
+
+`200 OK`:
+
+```json
+{
+  "workspace_id": "5b2f0a6e-1c3d-4e8a-9b7f-2d4c6e8a0b1c",
+  "product_id": "c7d1e9f3-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+  "embedding_status": "ok",
+  "theme_analysis_status": "ok",
+  "persisted_count": 1,
+  "matches": [
+    {
+      "trend_id": "0e1f2a3b-4c5d-4e6f-8a7b-9c0d1e2f3a4b",
+      "keyword": "trail running shoes",
+      "rank": 1,
+      "match_score": 0.7124,
+      "match_reason": "Trend 'trail running shoes' scores 71.2/100 for product 'Aero Trail Runner'. semantic similarity 82/100 at 54.5% weight (...); keyword/category alignment 58/100 at 45.5% weight (...). Unavailable and excluded: trend momentum (no trend classification available); audience sentiment (no sentiment analysis available); audience theme alignment (no product-linked theme evidence available). Their weight was redistributed proportionally across the available factors.",
+      "weight_coverage": 55.0,
+      "missing_factors": ["trend_momentum", "audience_sentiment", "theme_alignment"]
+    }
+  ],
+  "excluded_trends": [
+    {
+      "trend_id": "2a3b4c5d-6e7f-4a8b-9c9d-1e2f3a4b5c6d",
+      "keyword": "cheap replica sneakers",
+      "rule_type": "blocked_keyword",
+      "rule_value": "replica",
+      "reason": "Trend matches blocked keyword 'replica'."
+    }
+  ],
+  "unscored_trends": [
+    {
+      "trend_id": "4c5d6e7f-8a9b-4cad-9ebe-3a4b5c6d7e8f",
+      "keyword": "!!!",
+      "reason": "No relevance score for trend '!!!' and product 'Aero Trail Runner': available factors cover 0% of the configured weight. Unavailable and excluded: ..."
+    }
+  ]
+}
+```
+
+Text in the example is shortened with `...`; see the fixture for complete strings. The example is illustrative: `persisted_count` always equals `len(matches)`, and an unscored trend like the one shown occurs only when a trend has no usable keyword terms and no embedding evidence.
+
+| Field | Description |
+|---|---|
+| `workspace_id`, `product_id` | Echo of the path parameters. |
+| `embedding_status` | `ok`: a current product embedding exists and every eligible trend was embedded. `unavailable`: eligible trends exist but embeddings could not be used. `not_needed`: there were no eligible trends. |
+| `theme_analysis_status` | `ok`: theme analysis returned status `ok` or `partial`. This does not mean theme alignment was scored. `unavailable`: it was requested but could not run or was not usable. `skipped`: not requested, or no eligible trends. |
+| `persisted_count` | Number of matches saved; always equals `len(matches)`. |
+| `matches` | Scored trends, best first. |
+| `excluded_trends` | Trends removed by brand-safety rules. |
+| `unscored_trends` | Eligible trends that could not be scored. |
+
+`matches[]`:
+
+| Field | Description |
+|---|---|
+| `trend_id`, `keyword` | The trend. |
+| `rank` | 1-based position. |
+| `match_score` | Score on a 0–1 scale (final 0–100 score divided by 100, four decimals). |
+| `match_reason` | Readable explanation (see below); also the persisted reason. |
+| `weight_coverage` | Percent of the configured weight backed by available evidence. |
+| `missing_factors` | Factors excluded for lack of evidence, from `semantic_similarity`, `keyword_category`, `trend_momentum`, `audience_sentiment`, `theme_alignment`. |
+
+`excluded_trends[]` has `trend_id`, `keyword`, `rule_type`, `rule_value` and `reason`. `unscored_trends[]` has `trend_id`, `keyword` and `reason`.
+
+The per-factor score breakdown is not a separate response field. It is carried in `match_reason`. The pure scorer's internal result (`TrendRelevanceResult`) also holds per-component `score`, `configured_weight`, `effective_weight`, `contribution`, `available` and `detail`; the fixture shows it under `scoring_results` for reference.
+
+### Trend selection
+
+- Only trend rows of the workspace with `source_status` `checked` are used.
+- One candidate per normalized keyword (whitespace-collapsed, case-insensitive) and region: the most recent row.
+- Brand safety runs before any scoring work, then eligible trends are embedded and scored.
+
+### Scoring
+
+Every factor is normalized to 0–100. The final score is the weighted sum of the available factors.
+
+| Factor | Default weight | Basis |
+|---|---|---|
+| `semantic_similarity` | 30% | Cosine similarity between product and trend embeddings, mapped linearly from a floor of 0.0 to a ceiling of 1.0 (clamped). |
+| `keyword_category` | 25% | 70% keyword alignment (phrase and token overlap against product keywords and name, with half credit for description-only matches) and 30% category alignment. If only one part is available it is used alone. |
+| `trend_momentum` | 20% | Momentum label (`emerging` 100, `growing` 85, `stable` 50, `declining` 15) shrunk toward 50 by confidence (`high` 1.0, `moderate` 0.85, `low` 0.65). Currently unavailable through this endpoint. |
+| `audience_sentiment` | 15% | Positive = 100, neutral = 50, negative = 0 over confident reactions, pulled toward 50 by the share of low-confidence predictions. Requires at least 5 confident reactions. Currently unavailable through this endpoint. |
+| `theme_alignment` | 10% | Share of theme evidence (documents weighted by theme confidence) attributed to this product. Requires product-linked theme evidence and at least 5 theme evidence documents. Currently unavailable through this endpoint. |
+
+Weights are percentages and must total exactly 100.
+
+```
+effective_weight(f) = configured_weight(f) / sum(configured weights of available factors) * 100
+final_score         = sum(score(f) * effective_weight(f) / 100)   over available factors
+```
+
+### Missing evidence and score availability
+
+- A factor without valid evidence is unavailable, excluded from the sum, and listed in `missing_factors` with the reason in the explanation. Its weight is redistributed proportionally across the available factors.
+- `weight_coverage` is the sum of the configured weights of the available factors.
+- A trend is scored when at least one factor is available (the default minimum weight coverage is 0%). Otherwise it is `unscored`, has no rank, and appears in `unscored_trends`.
+- Because coverage can differ, scores based on little evidence are not directly comparable with fuller ones; check `weight_coverage`.
+- Ranking order: score descending, then `weight_coverage` descending, then `trend_id`.
+
+Worked example (semantic similarity 82 and keyword/category 58.33 available; the other three unavailable): coverage is 55.0; effective weights are 30/55 = 54.55% and 25/55 = 45.45%; the score is 82 × 0.5455 + 58.33 × 0.4545 ≈ 71.24.
+
+Evidence limits:
+
+- The `trends` table holds no classification, sentiment, category or related terms, and the endpoint does not invent them. In this endpoint `trend_momentum` and `audience_sentiment` are therefore always unavailable. The scorer supports them when callers supply the evidence.
+- Momentum is unavailable when the classification is missing, `insufficient_data`, unsupported, or has no confidence.
+- Sentiment uses positive/negative/neutral counts and confidence. The Day 9 risk flag is not sentiment polarity and is not used.
+- Audience intent is not inferred.
+
+### Theme alignment limitation
+
+Theme analysis and theme alignment are separate. With `include_theme_analysis` true, the endpoint runs the existing audience theme pipeline, and `theme_analysis_status` can be `ok` even though `theme_alignment` is unavailable.
+
+- `load_topic_documents()` currently assigns `product_id=None` to every loaded topic document. The feedback-to-product association is not populated, so the pipeline yields no product-linked theme evidence.
+- The current endpoint therefore cannot score product-linked themes. `theme_alignment` is reported in `missing_factors` for every match, its weight is redistributed across the available factors, and the explanation lists it as unavailable.
+- The endpoint does not create a synthetic product association to fill the gap.
+- Theme alignment becomes scorable only once a verified feedback-to-product relationship exists and the topic pipeline populates product links. Until then, do not treat a successful theme analysis as evidence of product relevance.
+- Theme alignment, when it exists, is computed per product, so every trend in one request would receive the same theme score.
+
+### Explanation
+
+`match_reason` states the final score and product, then each available factor with its score, effective weight and basis, ordered by contribution. It then lists unavailable factors with reasons and notes that their weight was redistributed. Unscored trends get a reason stating the covered weight and the unavailable factors.
+
+### Brand-safety exclusions
+
+Brand-safety rules are hard exclusions, not weighted factors. They are loaded server-side for the workspace and evaluated before scoring. An excluded trend is never embedded, scored, ranked or persisted, and is reported in `excluded_trends` with its rule and reason.
+
+### Product embeddings
+
+- The product profile is built from the product's available name, description, category and keywords. A product needs at least a name, description or keywords (category alone is not enough).
+- Each stored embedding records model, dimension and a content hash of the prepared profile text.
+- Ingestion skips products whose stored hash and dimension are unchanged, unless forced. Forced re-embedding is an internal option and is not exposed by this endpoint.
+- Ingestion generates all embeddings before writing; a provider failure stores nothing. Stored embeddings of one model in a workspace must share one dimension, otherwise ingestion raises a dimension-mismatch error.
+- Upserts are chunked and not atomic across chunks; a later chunk failure leaves earlier chunks stored and is re-runnable.
+- The scorer only uses a product embedding whose stored hash matches the current profile text. A stale or missing embedding makes semantic similarity unavailable.
+- Trend keywords are embedded with the product's model and dimension. Semantic similarity is unavailable for a trend whose model or dimension differs from the product's.
+- Ingestion or embedding failures do not fail the request; they degrade to `embedding_status` `unavailable` and a logged error type (messages are not logged).
+
+### Persistence
+
+Matches are saved with the `replace_trend_product_matches` RPC:
+
+```json
+{
+  "p_workspace_id": "<workspace uuid>",
+  "p_product_id": "<product uuid>",
+  "p_matches": [
+    {"trend_id": "<trend uuid>", "match_score": 0.7124, "match_reason": "<explanation>"}
+  ]
+}
+```
+
+- `match_score` is stored on a 0–1 scale; `match_reason` stores the readable explanation.
+- The RPC replaces all previous matches for the product in one transaction.
+- Only scored matches are persisted. Excluded and unscored trends are not.
+- When no trend is eligible or scorable, an empty `p_matches` list is sent, which clears the product's previous matches.
+
+### Validation and errors
+
+| Status | Cause |
+|---|---|
+| `401` | Missing or invalid authentication. |
+| `403` | User is not a member of the workspace. |
+| `404` | `Product not found.` (absent, or in another workspace). |
+| `422` | Invalid UUID, missing body, unknown request field, or `Product needs a name, description or keywords to be scored.` |
+| `503` | `Product could not be loaded.`, `Brand-safety settings could not be loaded.`, `Trend data could not be loaded.` or `Relevance matches could not be saved.` |
+
+Error details are fixed generic messages; database, provider and exception details are not returned. A failure to load brand-safety settings never means "no rules": the request fails before scoring. Embedding and theme-analysis failures are not errors; they return `200` with `unavailable` statuses.
+
+### Fixtures
+
+- `fixtures/nlp/product_relevance_sample.json`: A synthetic product profile, default scoring configuration and two scenarios: `semantic_and_keyword_evidence` (successful theme analysis with theme alignment unavailable) and `keyword_only_evidence` (with an unscored trend). Each has the request, internal scoring results, the API response and the persisted RPC payload. All identifiers and text are illustrative and are not live API output.
+
+### Known limitations
+
+- Momentum and sentiment are not available through this endpoint until the trends pipeline supplies per-trend classification and sentiment.
+- Theme alignment is not available through this endpoint until the feedback-to-product association is populated (`load_topic_documents()` currently sets `product_id=None`). Successful theme analysis does not imply a theme score.
+- Theme alignment, once available, is product-level, not trend-specific.
+- Cosine calibration (floor 0, ceiling 1) is a default and may need tuning per embedding model.
+- Weights and thresholds are configuration defaults, not request parameters.
+- Scores are heuristic relevance estimates, not predictions of performance.
