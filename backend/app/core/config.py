@@ -23,7 +23,11 @@ class Settings(BaseSettings):
     gemini_api_key: str = ""
     groq_api_key: str = ""
     openrouter_api_key: str = ""
-
+    # Topic-analysis embedding configuration.
+    topic_embedding_provider: str = "gemini"
+    topic_embedding_model: str = "gemini/gemini-embedding-001"
+    topic_embedding_batch_size: int = Field(default=64, ge=1, le=256)
+    topic_embedding_dimensions: int | None = Field(default=None, ge=1, le=8192)
     # Celery / Redis.
     celery_broker_url: str = "redis://localhost:6379/0"
     celery_redis_ssl_cert_reqs: str = "required"
