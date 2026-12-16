@@ -20,6 +20,11 @@ from app.analytics.posting_time_analysis import (
     PostingTimeAnalysis,
     analyze_posting_times,
 )
+from app.analytics.product_campaign_performance import (
+    build_performance_result,
+    product_matches_post,
+    topic_matches_post,
+)
 from app.analytics.strategy_analysis import StrategyAnalysis, analyze_strategy
 from app.core.auth import require_workspace
 from app.db.supabase_client import get_supabase_client
@@ -120,12 +125,110 @@ def _load_posts(client, account_ids: list[str]) -> list[dict]:
         start += POSTS_PAGE_SIZE
 
 
+
+def _load_posts(client, account_ids: list[str]) -> list[dict]:
+    """Load posts belonging to the supplied workspace account IDs."""
+    if not account_ids:
+        return []
+
+    posts: list[dict] = []
+    start = 0
+
+    while True:
+        page = (
+            client.table("posts")
+            .select(_POST_COLUMNS)
+            .in_("social_account_id", account_ids)
+            .order("id")
+            .range(start, start + POSTS_PAGE_SIZE - 1)
+            .execute()
+            .data
+        ) or []
+
+        posts.extend(page)
+
+        if len(page) < POSTS_PAGE_SIZE:
+            return posts
+
+        start += POSTS_PAGE_SIZE
+
+
+def _load_posts_with_content(client, account_ids: list[str]) -> list[dict]:
+    """Load workspace posts with content and historical metric snapshots."""
+    if not account_ids:
+        return []
+
+    posts: list[dict] = []
+    start = 0
+
+    columns = (
+        "id,social_account_id,content,post_type,status,published_at,"
+        "post_metrics(recorded_at,views,likes,comments,shares,reach,impressions)"
+    )
+
+    while True:
+        page = (
+            client.table("posts")
+            .select(columns)
+            .in_("social_account_id", account_ids)
+            .order("id")
+            .range(start, start + POSTS_PAGE_SIZE - 1)
+            .execute()
+            .data
+        ) or []
+
+        posts.extend(row for row in page if isinstance(row, dict))
+
+        if len(page) < POSTS_PAGE_SIZE:
+            return posts
+
+        start += POSTS_PAGE_SIZE
+
+
+def _load_product(client, workspace_id: UUID, product_id: UUID):
+    """Load a product only if it belongs to the requested workspace."""
+    rows = (
+        client.table("products")
+        .select("id,workspace_id,name,description,category,keywords")
+        .eq("id", str(product_id))
+        .eq("workspace_id", str(workspace_id))
+        .execute()
+        .data
+    ) or []
+
+    return next(
+        (
+            row for row in rows
+            if isinstance(row, dict)
+            and str(row.get("workspace_id")) == str(workspace_id)
+        ),
+        None,
+    )
+
+
+def _load_workspace_content_posts(client, workspace_id: UUID) -> list[dict]:
+    """Load posts belonging only to this workspace's social accounts."""
+    accounts = _load_accounts(client, workspace_id)
+
+    if not accounts:
+        return []
+
+    posts = _load_posts_with_content(client, list(accounts))
+
+    return [
+        post for post in posts
+        if str(post.get("social_account_id")) in accounts
+    ]
+
+
 def _in_period(
     row: dict,
     start: date | None,
     end: date | None,
     tz: ZoneInfo,
 ) -> bool:
+
+
     """Inclusive check on the local calendar date of published_at."""
     if start is None and end is None:
         return True
@@ -304,6 +407,64 @@ async def get_posting_strategy(
         analysis=analysis,
         explanation_status="unavailable" if explanation is None else "ok",
         explanation=explanation,
+    )
+
+
+@router.get("/products/{product_id}/performance")
+def get_product_performance(
+    workspace_id: Annotated[UUID, Depends(require_workspace)],
+    product_id: UUID,
+):
+    """Historical performance of published posts matching a workspace product."""
+    client = get_supabase_client()
+    product = _load_product(client, workspace_id, product_id)
+
+    if product is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Product not found.",
+        )
+
+    posts = _load_workspace_content_posts(client, workspace_id)
+    matched = [
+        post for post in posts
+        if product_matches_post(product, post.get("content"))
+    ]
+
+    return build_performance_result(
+        subject_type="product",
+        subject=str(product.get("name") or product_id),
+        subject_id=str(product_id),
+        posts=matched,
+    )
+
+
+@router.get("/topics/{topic}/performance")
+def get_topic_performance(
+    workspace_id: Annotated[UUID, Depends(require_workspace)],
+    topic: str,
+):
+    """Historical performance of published posts matching a topic."""
+    clean_topic = topic.strip()
+    if not clean_topic:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Topic must not be blank.",
+        )
+
+    client = get_supabase_client()
+    posts = _load_workspace_content_posts(client, workspace_id)
+
+    matched = [
+        post for post in posts
+        if topic_matches_post(clean_topic, post.get("content"))
+    ]
+
+    return build_performance_result(
+        subject_type="topic",
+        subject=clean_topic,
+        subject_id=None,
+        posts=matched,
     )
 
 

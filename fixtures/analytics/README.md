@@ -80,3 +80,25 @@ See `docs/contracts/analytics.md` for:
 - Dashboard overview response fields, aggregation rules and limitations.
 
 The strategy implementation is defined in `backend/app/analytics/strategy_analysis.py` and `backend/app/llm/schemas/strategy_explanation.py`.
+
+## Product and topic performance fixtures
+
+### `product_topic_performance.json`
+
+Provides synthetic data and expected responses for product and topic historical performance analytics.
+
+Covers:
+- Product performance inferred from post content matching.
+- Topic performance inferred from matching topic phrases or meaningful terms.
+- Workspace isolation through social account ownership.
+- Published posts with valid metric snapshots.
+- Latest valid metric snapshot selection.
+- Mean, median, and total values for views, reach, impressions, likes, comments, and shares.
+
+The fixture includes expected responses for:
+- `GET /api/v1/workspaces/{workspace_id}/analytics/products/{product_id}/performance`
+- `GET /api/v1/workspaces/{workspace_id}/analytics/topics/{topic}/performance`
+
+**Attribution limitation:** Product and topic attribution currently uses content keyword matching. It does not represent a direct product-to-post or campaign relationship, nor does it establish conversions or causation.
+
+Campaign attribution is not included in this fixture.
