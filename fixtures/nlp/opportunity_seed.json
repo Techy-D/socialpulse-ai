@@ -1,0 +1,47 @@
+{
+  "pending": {
+    "id": "30000000-0000-4000-8000-000000000001",
+    "workspace_id": "50000000-0000-4000-8000-000000000001",
+    "product_id": "10000000-0000-4000-8000-000000000001",
+    "trend_id": "20000000-0000-4000-8000-000000000001",
+    "status": "pending",
+    "match_score": 0.5,
+    "match_reason": "Earlier explanation for running shoes.",
+    "created_at": "2026-12-01T10:00:00+00:00",
+    "updated_at": "2026-12-01T10:00:00+00:00"
+  },
+  "accepted": {
+    "id": "30000000-0000-4000-8000-000000000002",
+    "workspace_id": "50000000-0000-4000-8000-000000000001",
+    "product_id": "10000000-0000-4000-8000-000000000001",
+    "trend_id": "20000000-0000-4000-8000-000000000002",
+    "status": "accepted",
+    "match_score": 0.4,
+    "match_reason": "Casual sneakers pair well with an everyday running shoe.",
+    "created_at": "2026-12-01T10:05:00+00:00",
+    "updated_at": "2026-12-01T10:05:00+00:00"
+  },
+  "rejected": {
+    "id": "30000000-0000-4000-8000-000000000003",
+    "workspace_id": "50000000-0000-4000-8000-000000000001",
+    "product_id": "10000000-0000-4000-8000-000000000002",
+    "trend_id": "20000000-0000-4000-8000-000000000003",
+    "status": "rejected",
+    "match_score": 0.3,
+    "match_reason": "Earlier explanation for hiking boots.",
+    "created_at": "2026-12-01T10:10:00+00:00",
+    "updated_at": "2026-12-01T10:10:00+00:00"
+  },
+  "other_workspace": {
+    "id": "30000000-0000-4000-8000-000000000004",
+    "workspace_id": "50000000-0000-4000-8000-000000000002",
+    "product_id": "10000000-0000-4000-8000-000000000003",
+    "trend_id": "20000000-0000-4000-8000-000000000004",
+    "status": "pending",
+    "match_score": 0.7,
+    "match_reason": "Loafer interest matches the Harbor Loafer.",
+    "created_at": "2026-12-01T10:15:00+00:00",
+    "updated_at": "2026-12-01T10:15:00+00:00"
+  },
+  "unknown_opportunity_id": "30000000-0000-4000-8000-0000000000ff"
+}
