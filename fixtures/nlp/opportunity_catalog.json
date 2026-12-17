@@ -1,0 +1,85 @@
+{
+  "user": {
+    "id": "40000000-0000-4000-8000-000000000001",
+    "token": "test-access-token"
+  },
+  "workspaces": {
+    "alpha": {
+      "id": "50000000-0000-4000-8000-000000000001",
+      "name": "Stride Labs"
+    },
+    "beta": {
+      "id": "50000000-0000-4000-8000-000000000002",
+      "name": "Harbor Goods"
+    }
+  },
+  "products": {
+    "runner": {
+      "id": "10000000-0000-4000-8000-000000000001",
+      "workspace_id": "50000000-0000-4000-8000-000000000001",
+      "name": "Cloudstep Runner",
+      "description": "Lightweight everyday running shoe with a cushioned sole.",
+      "category": "Footwear",
+      "keywords": ["running", "lightweight", "cushioned"]
+    },
+    "boot": {
+      "id": "10000000-0000-4000-8000-000000000002",
+      "workspace_id": "50000000-0000-4000-8000-000000000001",
+      "name": "Trail Grip Boot",
+      "description": "Waterproof hiking boot with a high-traction outsole.",
+      "category": "Outdoor footwear",
+      "keywords": ["hiking", "waterproof", "trail"]
+    },
+    "beta_shoe": {
+      "id": "10000000-0000-4000-8000-000000000003",
+      "workspace_id": "50000000-0000-4000-8000-000000000002",
+      "name": "Harbor Loafer",
+      "description": "Leather loafer for the office.",
+      "category": "Footwear",
+      "keywords": ["loafer", "leather"]
+    }
+  },
+  "trends": {
+    "running_shoes": {
+      "id": "20000000-0000-4000-8000-000000000001",
+      "workspace_id": "50000000-0000-4000-8000-000000000001",
+      "keyword": "running shoes",
+      "source": "google_trends",
+      "region": "IN",
+      "trend_value": 87.5,
+      "momentum": "rising"
+    },
+    "casual_sneakers": {
+      "id": "20000000-0000-4000-8000-000000000002",
+      "workspace_id": "50000000-0000-4000-8000-000000000001",
+      "keyword": "casual sneakers",
+      "source": "google_trends",
+      "region": "IN",
+      "trend_value": 64.0,
+      "momentum": "stable"
+    },
+    "hiking_boots": {
+      "id": "20000000-0000-4000-8000-000000000003",
+      "workspace_id": "50000000-0000-4000-8000-000000000001",
+      "keyword": "hiking boots",
+      "source": "google_trends",
+      "region": "IN",
+      "trend_value": 72.0,
+      "momentum": "rising"
+    },
+    "beta_trend": {
+      "id": "20000000-0000-4000-8000-000000000004",
+      "workspace_id": "50000000-0000-4000-8000-000000000002",
+      "keyword": "loafers",
+      "source": "google_trends",
+      "region": "US",
+      "trend_value": 55.0,
+      "momentum": "stable"
+    }
+  },
+  "brand_safety_rules": {
+    "blocked_keywords": ["knockoff"],
+    "blocked_categories": ["weapons"],
+    "restricted_topics": ["politics"]
+  }
+}

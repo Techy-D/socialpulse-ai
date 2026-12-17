@@ -1,0 +1,30 @@
+{
+  "agent_output": {
+    "instagram": {
+      "caption": "Everyday miles, zero heaviness. Meet the Cloudstep Runner.",
+      "hashtags": ["#running", "#everydayrunner"],
+      "call_to_action": "Tap the link in bio to meet the Cloudstep Runner."
+    },
+    "youtube": {
+      "title": "Why the Cloudstep Runner suits everyday wear",
+      "script": "Casual sneaker interest keeps growing, and everyday comfort matters more than ever. In this short video we look at the Cloudstep Runner, a lightweight running shoe with a cushioned sole, and why it works for daily wear as well as runs.",
+      "description": "A short look at the lightweight, cushioned Cloudstep Runner."
+    },
+    "linkedin": {
+      "post": "Casual sneaker interest keeps growing, and the Cloudstep Runner fits everyday wear.",
+      "hashtags": ["#footwear", "#running"],
+      "call_to_action": "Learn more about the Cloudstep Runner and share your thoughts."
+    }
+  },
+  "preexisting_draft": {
+    "id": "61000000-0000-4000-8000-000000000099",
+    "workspace_id": "50000000-0000-4000-8000-000000000001",
+    "trend_id": "20000000-0000-4000-8000-000000000002",
+    "platform": "instagram",
+    "content": "Hand-written draft that must stay untouched.",
+    "status": "approved",
+    "created_by": "40000000-0000-4000-8000-000000000001",
+    "created_at": "2026-12-02T09:00:00+00:00",
+    "updated_at": "2026-12-02T09:30:00+00:00"
+  }
+}
