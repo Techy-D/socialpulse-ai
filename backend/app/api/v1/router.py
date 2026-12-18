@@ -2,6 +2,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends
 
+from app.api.v1.alerts import router as alerts_router
 from app.api.v1.analytics import (
     diagnosis_router,
 )
@@ -51,3 +52,4 @@ api_router.include_router(dashboard_router)
 api_router.include_router(publishing_queue_router)
 api_router.include_router(audience_router)
 api_router.include_router(image_analysis_router)
+api_router.include_router(alerts_router)

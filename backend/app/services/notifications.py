@@ -273,6 +273,25 @@ def update_notification_preferences(
 # ---------------------------------------------------------------------------
 # Notifications
 # ---------------------------------------------------------------------------
+def _fetch_notification_by_dedupe_key(
+    client: Client,
+    workspace_id: str,
+    user_id: str,
+    dedupe_key: str,
+) -> dict[str, Any] | None:
+    """Find an existing notification for the same workspace member and key."""
+    response = (
+        client.table(NOTIFICATIONS_TABLE)
+        .select("*")
+        .eq("workspace_id", workspace_id)
+        .eq("user_id", user_id)
+        .eq("dedupe_key", dedupe_key)
+        .limit(1)
+        .execute()
+    )
+    return _first_row(response.data)
+
+
 def create_notification(
     client: Client,
     workspace_id: str | UUID,
@@ -283,8 +302,9 @@ def create_notification(
     actions: list[dict[str, Any]] | None = None,
     entity_type: str | None = None,
     entity_id: str | UUID | None = None,
+    dedupe_key: str | None = None,
 ) -> dict[str, Any]:
-    """Insert the canonical notification record and return the created row.
+    """Insert a notification, returning the existing row on a dedupe race.
 
     The record is always persisted; preferences only govern channel delivery.
     """
@@ -299,9 +319,29 @@ def create_notification(
         "entity_id": (_require_id("entity_id", entity_id) if entity_id is not None else None),
     }
 
+    if dedupe_key is not None:
+        payload["dedupe_key"] = _require_text("dedupe_key", dedupe_key)
+
     try:
         response = client.table(NOTIFICATIONS_TABLE).insert(payload).execute()
     except Exception as exc:
+        if dedupe_key is not None and _pg_error_code(exc) == _PG_UNIQUE_VIOLATION:
+            try:
+                existing = _fetch_notification_by_dedupe_key(
+                    client,
+                    payload["workspace_id"],
+                    payload["user_id"],
+                    payload["dedupe_key"],
+                )
+            except Exception as lookup_exc:
+                _log_db_failure("fetch_notification_after_dedupe_conflict", lookup_exc)
+                raise NotificationDatabaseError(
+                    "Failed to resolve duplicate notification"
+                ) from lookup_exc
+
+            if existing is not None:
+                return existing
+
         _log_db_failure("create_notification", exc)
         raise NotificationDatabaseError("Failed to create notification") from exc
 
