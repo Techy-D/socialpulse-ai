@@ -10,6 +10,7 @@ from app.api.v1.analytics import (
     router as analytics_router,
 )
 from app.api.v1.audience import router as audience_router
+from app.api.v1.audit_logs import router as audit_logs_router
 from app.api.v1.dashboard import router as dashboard_router
 from app.api.v1.draft_transitions import router as draft_transitions_router
 from app.api.v1.image_analysis import router as image_analysis_router
@@ -53,3 +54,4 @@ api_router.include_router(publishing_queue_router)
 api_router.include_router(audience_router)
 api_router.include_router(image_analysis_router)
 api_router.include_router(alerts_router)
+api_router.include_router(audit_logs_router)

@@ -24,14 +24,23 @@ def client(monkeypatch):
     async def fake_verify_workspace_membership(*args, **kwargs):
         return True
 
+    async def fake_get_workspace_member_role(*args, **kwargs):
+        return "admin"
+
+    monkeypatch.setattr(
+        auth_module,
+        "get_workspace_member_role",
+        fake_get_workspace_member_role,
+    )
+
     monkeypatch.setattr(
         auth_module,
         "verify_workspace_membership",
         fake_verify_workspace_membership,
     )
-    
+
     monkeypatch.setattr(queue_api, "get_supabase_client", lambda: object())
-    
+
     yield TestClient(app)
     app.dependency_overrides.clear()
 
@@ -132,3 +141,33 @@ def test_list_rejects_invalid_date_range(client):
     )
 
     assert response.status_code == 422
+
+def test_reschedule_rejects_workspace_member(client, monkeypatch):
+    async def fake_member_role(*args, **kwargs):
+        return "member"
+
+    monkeypatch.setattr(
+        auth_module,
+        "get_workspace_member_role",
+        fake_member_role,
+    )
+
+    def should_not_reschedule(*args, **kwargs):
+        pytest.fail("Reschedule must not run for a regular member")
+
+    monkeypatch.setattr(
+        queue_api,
+        "reschedule_schedule",
+        should_not_reschedule,
+    )
+
+    response = client.post(
+        f"/api/v1/workspaces/{WORKSPACE_ID}/publishing-queue/{SCHEDULE_ID}/reschedule",
+        json={
+            "scheduled_at": (
+                datetime.now(UTC) + timedelta(days=2)
+            ).isoformat()
+        },
+    )
+
+    assert response.status_code == 403

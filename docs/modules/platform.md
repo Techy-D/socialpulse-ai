@@ -178,3 +178,37 @@ Rescheduling preserves the existing approval. It does not reset approval deadlin
 Dropping delegates authorization and lifecycle handling to the existing database transition function.
 
 Future work should address configurable publishing limits, working hours, schedule uniqueness, and schedule-history retention without duplicating the existing lifecycle logic.
+
+
+## Platform Security and Access Control
+
+### Workspace authorization
+- Workspace data endpoints must verify membership using `require_workspace`.
+- Role-aware dependencies use `require_workspace_roles`.
+- Supported human workspace roles are `owner`, `admin`, and `member`.
+- Privileged operations must enforce their role policy at the API and database layers.
+- The internal `system` actor is reserved for trusted backend operations.
+
+### Audit logs
+- Workspace members can read their workspace audit logs.
+- Results are filtered by workspace ID.
+- Results are ordered newest first and paginated.
+- Access tokens and refresh tokens must never be returned in audit responses.
+
+### API rate limiting
+- API requests are limited per client IP and route.
+- The default limit is 120 requests per 60-second window.
+- Exceeding the limit returns HTTP 429 and a Retry-After header.
+- Counters are process-local. Multi-worker production deployments require a shared rate-limit store.
+
+### CORS
+- Origins are configured through CORS_ORIGINS.
+- Empty entries and wildcard origins are not accepted.
+- Allowed methods: GET, POST, PUT, PATCH, DELETE, OPTIONS.
+- Allowed headers: Authorization, Content-Type, apikey, x-client-info.
+
+### Secret handling
+- Supabase service-role keys remain backend-only.
+- Social account tokens remain encrypted at rest.
+- OAuth callbacks return connection status, never token values.
+- Logs must not include authorization headers, access tokens, refresh tokens, API keys, or raw provider response bodies.
