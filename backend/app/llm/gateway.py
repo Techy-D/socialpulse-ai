@@ -23,18 +23,20 @@ def get_router():
 
 
 async def generate(
-    messages: list[dict[str, str]],
+    messages: list[dict[str, Any]],
     *,
     task: str = "general",
     provider: str = "cloud",
     response_model: type[BaseModel] | None = None,
     fallback_to_local: bool = True,
+    model: str = PRIMARY_MODEL,
 ) -> dict[str, Any]:
     """
     Generate an AI response using cloud providers or local Ollama.
 
-    Cloud is the default route. If cloud generation fails,
-    Ollama can be used as a local fallback.
+    Cloud is the default route. The model parameter selects the cloud
+    router entry. If cloud generation fails, Ollama can be used as a
+    local fallback when enabled.
     """
 
     if provider == "ollama":
@@ -49,7 +51,7 @@ async def generate(
 
     try:
         response = await get_router().acompletion(
-            model=PRIMARY_MODEL,
+            model=model,
             messages=messages,
         )
 
@@ -78,14 +80,14 @@ async def generate(
             else:
                 provider_name = "unknown"
 
-        model = response.model or "unknown"
+        actual_model = response.model or "unknown"
 
         logger.info(
             "LLM request completed",
             extra={
                 "task": task,
                 "provider": provider_name,
-                "model": model,
+                "model": actual_model,
                 **usage_data,
             },
         )
@@ -93,7 +95,7 @@ async def generate(
         return {
             "content": content,
             "provider": provider_name,
-            "model": model,
+            "model": actual_model,
             "usage": usage_data,
         }
 
