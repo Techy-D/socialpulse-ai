@@ -24,6 +24,7 @@ CONFLICT_COLUMNS = {
     "social_accounts": "workspace_id,platform,platform_account_id",
     "post_metrics": "post_id,recorded_at",
     "trend_product_matches": "workspace_id,trend_id,product_id",
+    "feedback_intent_results": "feedback_id",
 }
 
 

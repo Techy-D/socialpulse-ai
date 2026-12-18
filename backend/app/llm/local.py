@@ -14,6 +14,7 @@ async def generate_local(
     *,
     task: str = "general",
     response_model: type[BaseModel] | None = None,
+    timeout_seconds: float = 600,
 ) -> dict[str, Any]:
     """Generate and optionally validate a response using a local Ollama model."""
 
@@ -28,7 +29,7 @@ async def generate_local(
 
     url = f"{settings.ollama_base_url.rstrip('/')}/api/chat"
 
-    async with httpx.AsyncClient(timeout=180) as client:
+    async with httpx.AsyncClient(timeout=timeout_seconds) as client:
         response = await client.post(url, json=payload)
         response.raise_for_status()
 

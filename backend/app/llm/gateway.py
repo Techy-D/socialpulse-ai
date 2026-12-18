@@ -29,6 +29,7 @@ async def generate(
     provider: str = "cloud",
     response_model: type[BaseModel] | None = None,
     fallback_to_local: bool = True,
+    local_timeout_seconds: float = 600,
 ) -> dict[str, Any]:
     """
     Generate an AI response using cloud providers or local Ollama.
@@ -42,6 +43,7 @@ async def generate(
             messages,
             task=task,
             response_model=response_model,
+            timeout_seconds=local_timeout_seconds,
         )
 
     if provider != "cloud":
@@ -97,18 +99,18 @@ async def generate(
             "usage": usage_data,
         }
 
-    except Exception:
+    except Exception as exc:
         if not fallback_to_local or not settings.ollama_fallback_enabled:
             raise
 
         logger.warning(
             "Cloud LLM generation failed; trying local Ollama fallback",
-            extra={"task": task},
-            exc_info=True,
+            extra={"task": task, "error_type": type(exc).__name__},
         )
 
         return await generate_local(
             messages,
             task=task,
             response_model=response_model,
+            timeout_seconds=local_timeout_seconds,
         )
