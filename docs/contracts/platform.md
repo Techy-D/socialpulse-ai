@@ -731,4 +731,65 @@ Both functions are `SECURITY DEFINER` with a restricted search path. Execution i
 
 Rescheduling locks the associated draft and schedule, updates the scheduled time, and inserts an audit log entry in one transaction.
 
-Dropping delegates the draft transition to `public
+Dropping delegates the draft transition to `public.transition_draft_status`.
+
+## Negative-sentiment alerts
+
+### Evaluate workspace negative sentiment
+
+`POST /api/v1/workspaces/{workspace_id}/alerts/negative-sentiment/evaluate`
+
+Evaluates the latest available sentiment result for each feedback item in the
+workspace. The endpoint requires workspace membership through
+`require_workspace`.
+
+Request body:
+
+    {
+      "threshold": 0.5,
+      "min_sample_size": 3
+    }
+
+- `threshold`: Negative sentiment share required to trigger an alert. Range: 0 to 1. Default: `0.5`.
+- `min_sample_size`: Minimum number of analyzed feedback items required. Minimum: `1`. Default: `3`.
+
+An alert triggers when the analyzed sample meets the minimum size and the
+negative sentiment share is greater than or equal to the configured threshold.
+Only the latest sentiment result per feedback item is counted.
+
+Example triggered response:
+
+    {
+      "workspace_id": "11111111-1111-4111-8111-111111111111",
+      "alert_triggered": true,
+      "negative_count": 8,
+      "analyzed_count": 10,
+      "negative_share": 0.8,
+      "threshold": 0.5,
+      "min_sample_size": 3,
+      "notification_count": 2
+    }
+
+Example non-triggered response:
+
+    {
+      "workspace_id": "22222222-2222-4222-8222-222222222222",
+      "alert_triggered": false,
+      "negative_count": 2,
+      "analyzed_count": 10,
+      "negative_share": 0.2,
+      "threshold": 0.5,
+      "min_sample_size": 3,
+      "notification_count": 0
+    }
+
+When triggered, a `negative_sentiment_alert` notification is created for each
+workspace member. Notification deduplication uses the workspace, recipient,
+UTC calendar day, threshold, and minimum sample size. Repeated evaluations
+with the same key do not create duplicate notification rows.
+
+The deduplication key is stored in `notifications.dedupe_key`, protected by a
+partial unique index. The schema change is introduced by
+`0023_negative_sentiment_alert_deduplication.sql`.
+
+Engagement-drop alerts are not included in this implementation.
