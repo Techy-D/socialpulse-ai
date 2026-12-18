@@ -1,0 +1,20 @@
+[
+  {"id": "en-purchase", "language": "en", "content": "Where can I order the herbal moisturizer?", "expected_intent": "purchase_intent"},
+  {"id": "en-complaint", "language": "en", "content": "The shelf arrived damaged and I am disappointed.", "expected_intent": "complaint"},
+  {"id": "en-suggestion", "language": "en", "content": "Could you add a smaller size?", "expected_intent": "suggestion"},
+  {"id": "en-question-2", "language": "en", "content": "How do I clean the face wash pump?", "expected_intent": "question"},
+  {"id": "en-praise", "language": "en", "content": "Love the lighting, thank you!", "expected_intent": "praise"},
+  {"id": "en-neutral", "language": "en", "content": "Okay, received.", "expected_intent": "neutral"},
+  {"id": "hi-complaint", "language": "hi", "content": "यह खराब है और मुझे निराशा हुई।", "expected_intent": "complaint"},
+  {"id": "hi-purchase", "language": "hi", "content": "यह मॉड्यूलर फर्नीचर कहाँ खरीदें?", "expected_intent": "purchase_intent"},
+  {"id": "hi-suggestion", "language": "hi", "content": "कृपया छोटा आकार भी जोड़ें।", "expected_intent": "suggestion"},
+  {"id": "hi-question", "language": "hi", "content": "इसे कैसे लगाएँ?", "expected_intent": "question"},
+  {"id": "hi-praise", "language": "hi", "content": "यह बहुत अच्छा है, धन्यवाद!", "expected_intent": "praise"},
+  {"id": "hi-neutral", "language": "hi", "content": "ठीक है, मिल गया।", "expected_intent": "neutral"},
+  {"id": "mr-complaint", "language": "mr", "content": "हे खराब आहे आणि मला निराशा झाली.", "expected_intent": "complaint"},
+  {"id": "mr-purchase", "language": "mr", "content": "हे शेल्फ कुठे खरेदी करता येईल?", "expected_intent": "purchase_intent"},
+  {"id": "mr-suggestion", "language": "mr", "content": "कृपया छोटा आकार जोडा.", "expected_intent": "suggestion"},
+  {"id": "mr-question", "language": "mr", "content": "हे कसे बसवायचे?", "expected_intent": "question"},
+  {"id": "mr-praise", "language": "mr", "content": "हे खूप छान आहे, धन्यवाद!", "expected_intent": "praise"},
+  {"id": "mr-neutral", "language": "mr", "content": "ठीक आहे, समजले.", "expected_intent": "neutral"}
+]

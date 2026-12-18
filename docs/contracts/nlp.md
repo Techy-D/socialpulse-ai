@@ -1,5 +1,32 @@
 ﻿# SocialPulse AI - NLP and Platform Adapters Contract
 
+## Day 5 — Feedback Intent Classification
+
+Intent is a separate prediction from sentiment. The classifier does not accept sentiment labels or scores, and this workflow never updates `sentiment_results`.
+
+The taxonomy is exactly `question`, `complaint`, `suggestion`, `purchase_intent`, `praise`, and `neutral`. A `question` includes direct or indirect requests for information (such as asking to learn more); general curiosity alone is not `purchase_intent`, which requires a clear desire or plan to buy/order or a question about where/how to purchase. `complaint` reports a problem or dissatisfaction, `suggestion` proposes a change, `praise` primarily compliments an experience, and `neutral` is an acknowledgment or statement without a clearer intent. `backend/app/nlp/feedback_intent_classifier.py` applies deterministic language rules first, using precedence complaint → purchase intent → suggestion → question → praise → neutral. Materially conflicting or unclear cases use the shared LLM gateway and the versioned `feedback_intent_classification` prompt. Comment text is untrusted input. A structured response is either `{"status":"classified","intent_label":"<allowed label>"}` or `{"status":"abstain","intent_label":null}`. Invalid combinations are unresolved; abstention is never stored as a label.
+
+Supported metadata languages are `en`, `hi`, and `mr`, normalized with the existing model registry. Missing or unsupported language, malformed model output, provider failures, and LLM abstentions stay unresolved; the classifier never guesses a label. Outcomes expose label, language, method (`rule`, `llm`, or `unresolved`), model identifier, and failure reason.
+
+Migration `supabase/migrations/0016_feedback_intent_results.sql` creates `public.feedback_intent_results`, uniquely keyed by `feedback_id`. Authenticated users get read-only member access through the related feedback row. This workflow does not share or alter the sentiment result table.
+
+`FeedbackIntentRepository` uses ordered keyset pages with captured upper feedback ID and `collected_at` bounds; pages advance after the last returned ID. Workspace filtering is applied to selected feedback. `FeedbackIntentService` classifies missing intent rows in batches of at most 100, upserts by `feedback_id`, then reads results back. Completion requires exactly one intent and at least one sentiment result for each selected feedback. Existing intent rows are skipped. Duplicate sentiment rows are reported and left untouched. Missing results, duplicate intents, orphan references, unsupported language, abstentions, and unresolved classification/persistence failures make the run incomplete. Workspace selections use the full feedback inventory to distinguish true orphans from records in another workspace.
+
+The cursors are not a transaction snapshot. Feedback deleted before its page is read may be absent; edits to existing rows may be observed during a run. New rows using the normal `collected_at` default after the captured time bound are excluded. A late-committing transaction or deliberately backdated `collected_at` can still appear if its UUID and timestamp satisfy the bounds; strict snapshot isolation requires database-side snapshot support.
+
+Operator command (not run automatically):
+
+```powershell
+$env:PYTHONPATH="backend"
+# A bounded pilot verifies at most 10 rows, not the full selected dataset.
+python scripts/backfill_feedback_intent.py --all-workspaces --limit 10 --provider ollama
+python scripts/backfill_feedback_intent.py --workspace-id 00000000-0000-0000-0000-000000000001 --page-size 500 --batch-size 100
+# Or explicitly authorize the global backfill:
+python scripts/backfill_feedback_intent.py --all-workspaces --page-size 500 --batch-size 100 --provider ollama
+```
+
+Exactly one of `--workspace-id <uuid>` or `--all-workspaces` is required; neither is the default. `--limit` caps total selected feedback across all pages and must be a positive integer. With a limit, the command reports pilot-scope completion separately and explicitly marks full-dataset completion as unverified; its exit code reflects whether the selected pilot passed read-back and integrity checks. Without a limit, completion covers the full selected workspace scope. Invalid or conflicting scope arguments fail before application dependencies or database reads load. Batch size is limited to 100 to match repository writes. Local Ollama runs default to one concurrent classification, a 600-second request timeout, and one retry for transient connection or server errors; use `--concurrency`, `--request-timeout`, and `--provider-retries` to adjust these settings. Timeouts are not retried. The command reports unresolved IDs and exits nonzero unless the verified scope is complete. Tests inject fake repositories and generators; they do not call live Supabase or LLM services.
+
 ## Purpose
 
 The platform adapter layer provides a common interface for retrieving social

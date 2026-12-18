@@ -1,5 +1,21 @@
 # NLP Trends Module
 
+## Day 5 — Feedback Intent Handoff
+
+Day 5 adds an intent classifier independent of the sentiment pipeline. The operator-started backfill requires exactly one of `--workspace-id <uuid>` or `--all-workspaces`; it selects feedback within that scope and also reads the full feedback inventory to distinguish true orphan result references from records in other workspaces. It reads sentiment and intent result metadata for skip, completeness, and read-back verification; sentiment language is used only for routing. The backfill classifies missing intent rows and never changes sentiment records. Supported metadata is English (`en`), Hindi (`hi`), and Marathi (`mr`); unresolved language, provider errors, and LLM abstentions are reported explicitly.
+
+| File | Responsibility |
+|---|---|
+| `backend/app/nlp/feedback_intent_classifier.py` | Rule-first six-label classifier and structured gateway routing |
+| `backend/app/nlp/feedback_intent_repository.py` | Paginated inventory reads, intent upsert, and audit inputs |
+| `backend/app/nlp/feedback_intent_service.py` | Bounded backfill, safe reruns, and database read-back verification |
+| `scripts/backfill_feedback_intent.py` | Operator CLI; exits nonzero on incomplete verification |
+| `supabase/migrations/0016_feedback_intent_results.sql` | Separate intent storage and read-only member RLS |
+
+Apply migration 0016 through the approved deployment workflow before running `python scripts/backfill_feedback_intent.py --workspace-id <uuid>` or explicitly authorizing `--all-workspaces`. The command supports `--limit` (positive total selected-row cap across pages), `--page-size`, `--batch-size` (1–100), `--concurrency`, `--request-timeout`, `--provider-retries`, and `--provider`. Ollama defaults to one concurrent classification, a 600-second request timeout, and one retry for transient connection or server errors; timeouts are not retried. A limited run reports pilot-scope verification and does not claim full-scope completion. Repository scans use keyset cursors and captured upper ID/collection-time bounds; they are not transaction snapshots. Deletes or edits during a run can change observed rows, and late commits or backdated collection times can fall within the bounds. Tests use mock repositories and injected generators; no live provider or database access is needed.
+
+Known gaps: language detection is not provided; records with missing or unsupported language metadata remain unresolved. Ambiguous production comments require a configured provider. Human review and classifier quality evaluation are separate follow-up work.
+
 ## Purpose
 
 Collect keyword trend signals, preserve collection status, and provide a foundation for trend momentum classification.
