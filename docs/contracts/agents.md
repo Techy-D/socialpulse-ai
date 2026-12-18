@@ -52,10 +52,132 @@ The gateway logs:
 - Completion tokens
 - Total tokens
 
+Token-limit failures and missing-usage warnings log the task, provider, model, the configured
+limit and, when known, the completion token count. Nothing else.
+
 API keys and prompt contents must never be included in logs.
 
 ## Error Handling
 If all configured providers fail, the gateway raises an exception to the caller.
+
+If a response exceeds or is cut off by the completion token limit, the gateway raises
+`TokenBudgetExceededError` or `OutputTruncatedError` (see "Completion Token Limit"). These are
+never retried and never sent to the local fallback.
+
+## Completion Token Limit
+
+Every generation request, cloud or local, has a maximum completion-token allowance.
+
+### Configuration
+
+Defined in `backend/app/core/config.py`:
+
+- `llm_max_completion_tokens` (env `LLM_MAX_COMPLETION_TOKENS`): maximum completion tokens
+  for one request. Default: `4096`. Validated to the range `1` to `65536`; values outside it
+  fail at startup.
+
+The default is deliberately generous because reasoning tokens used by some models may count
+towards the completion total, and a limit that is too low truncates structured JSON output.
+
+### Exceptions
+
+Defined in `backend/app/llm/errors.py` and re-exported from `app.llm.gateway`:
+
+| Exception | Raised when |
+|---|---|
+| `LLMTokenLimitError` | Base class of the two exceptions below. Catch it to handle either. |
+| `TokenBudgetExceededError` | The response reports more completion tokens than the limit. |
+| `OutputTruncatedError` | The response reports that generation stopped because of the token limit. The output is incomplete and must not be used. |
+
+Both expose `task`, `limit`, `provider`, `model` and `completion_tokens` (`None` when the
+provider reported no usage). Their messages contain only counts and identifiers, never prompts
+or generated content.
+
+### Cloud enforcement
+
+1. **Request limit.** `Router.acompletion()` is called with
+   `max_completion_tokens=<limit>`. This applies to every cloud route, including the text
+   fallbacks and `VISION_MODEL`. The gateway sends the parameter; it does not verify that each
+   provider honours it.
+2. **Usage check.** `usage.completion_tokens` is compared with the limit. Equal to the limit is
+   allowed. Above it raises `TokenBudgetExceededError`. Usage may be an object or a dictionary.
+3. **Truncation check.** If the first choice's `finish_reason` is `"length"` (the value LiteLLM
+   uses for a token-limit stop), the gateway raises `OutputTruncatedError`. This applies to
+   plain-text and structured requests alike, and it runs before `response_model` validation, so
+   truncated JSON is reported as truncation rather than as an invalid-output error.
+4. **Order of checks.** Usage, then finish reason, then `response_model` validation. If a
+   response is both over budget and truncated, `TokenBudgetExceededError` is raised.
+5. **Missing usage.** If `usage` is missing, or `completion_tokens` is missing, not an integer
+   or negative, the gateway logs a warning and continues. The returned usage values default to
+   `0`. The finish-reason check still applies.
+6. **No retry or fallback.** Both exceptions are raised straight to the caller. The check runs
+   after the provider has answered, so nothing is retried, no other cloud model is tried and the
+   Ollama fallback is not used, whatever `fallback_to_local` is.
+
+### Ollama enforcement
+
+`generate_local()` sends `options.num_predict=<limit>` in the `/api/chat` request. It applies
+to direct calls (`provider="ollama"`) and to the local fallback after a cloud failure, because
+both use `generate_local()`.
+
+The response is checked before structured-output validation:
+
+1. `eval_count` above the limit raises `TokenBudgetExceededError`.
+2. `done_reason == "length"` raises `OutputTruncatedError`.
+3. Otherwise `response_model` validation runs as before.
+
+Missing `eval_count` or `done_reason` is tolerated. The response structure, usage keys and
+validation behaviour are unchanged.
+
+If the local fallback itself raises one of these exceptions, it propagates to the caller.
+
+### Image analysis
+
+Image analysis keeps `fallback_to_local=False` and the separate `VISION_MODEL`. It uses the same
+completion limit. A token-limit exception propagates to the caller of `analyze_image()` like any
+other generation failure.
+
+### Limitations
+
+- **The gateway does not guarantee provider behaviour.** Whether a provider honours
+  `max_completion_tokens` or `num_predict` depends on the provider, LiteLLM or Ollama. A
+  provider that overruns the limit is detected only after the tokens have been generated.
+- **Truncation detection needs a finish reason.** It relies on `finish_reason == "length"`
+  (cloud) or `done_reason == "length"` (Ollama). If a response does not report one, truncation
+  is not detected. Truncated plain text would then be returned as a normal result. Truncated
+  structured JSON would normally fail `response_model` validation, which is an ordinary
+  validation failure and follows the existing fallback rules (including local fallback when
+  allowed).
+- **Stopping exactly at the limit.** A response whose usage equals the limit and whose finish
+  reason is not `length` is accepted.
+- **Only completion tokens are limited.** Prompt size is not capped by this setting.
+- **Global limit.** There is one setting for all tasks and models. There is no per-task
+  override and no workspace-level budget tracking.
+- **Callers decide how to surface the errors.** The gateway only raises them.
+
+### Example
+
+```python
+from app.llm.gateway import (
+    LLMTokenLimitError,
+    OutputTruncatedError,
+    TokenBudgetExceededError,
+    generate,
+)
+
+try:
+    result = await generate(messages, task="caption_generation")
+except OutputTruncatedError:
+    ...  # output was cut off; shorten the request or raise the limit
+except TokenBudgetExceededError as error:
+    ...  # error.completion_tokens > error.limit
+# or: except LLMTokenLimitError: ...
+```
+
+```bash
+# .env
+LLM_MAX_COMPLETION_TOKENS=2048
+```
 
 ## Local Model Support
 
@@ -68,6 +190,8 @@ The following settings are defined in `backend/app/core/config.py`:
 - `ollama_base_url`: Ollama server URL. Default: `http://localhost:11434`.
 - `ollama_model`: Local model name. Default: `phi3:latest`.
 - `ollama_fallback_enabled`: Enables local fallback after cloud provider failures.
+- `llm_max_completion_tokens`: Also sent to Ollama as `options.num_predict` (see "Completion
+  Token Limit").
 
 ### Function: generate_local()
 
@@ -76,6 +200,10 @@ Location: `backend/app/llm/local.py`
 Sends chat messages to the configured Ollama model.
 
 When a Pydantic response model is provided, its JSON schema is sent to Ollama and the returned JSON is validated.
+
+The request includes `options.num_predict` set to `llm_max_completion_tokens`. Output cut off by
+that limit raises `OutputTruncatedError`, and reported usage above it raises
+`TokenBudgetExceededError`.
 
 ### Updated Function: generate()
 
@@ -96,6 +224,9 @@ Provider behaviour:
 3. If cloud generation fails, the gateway can use Ollama as a fallback.
 4. Local fallback also depends on `ollama_fallback_enabled`.
 5. Structured responses are validated against the supplied Pydantic model.
+6. Cloud and Ollama requests are subject to the completion token limit. A
+   `TokenBudgetExceededError` or `OutputTruncatedError` is never handled by retry or local
+   fallback.
 
 ### Versioned Prompt Library
 
@@ -379,7 +510,9 @@ run = await analyze_image(inspected_image)   # ImageAnalysisRun(insights, provid
 
 Sends a multimodal message (system prompt `prompts/v1/image_analysis.txt`, then text plus the image
 as a data URL) through `generate()` with `model=VISION_MODEL`, `response_model=ImageInsights` and
-`fallback_to_local=False`.
+`fallback_to_local=False`. The vision route is subject to the same completion token limit; a
+`TokenBudgetExceededError` or `OutputTruncatedError` propagates to the caller like any other
+generation failure, and there is no local fallback.
 
 ### Changes to the shared gateway (additive)
 
@@ -402,5 +535,6 @@ ignored; it never stops an analysis. Bump `PROMPT_VERSION` when the prompt or sc
 * Image bytes are never logged or stored. Only the hash and the result are kept.
 * The prompt tells the model to treat text inside the image as data; the answer is
   schema-validated and never executed.
-* Each call costs model quota. Rate limits and budgets are added with the platform security
-  work (Day 12) and agent cost controls (Day 12).
+* Each call costs model quota. Per-request completion limits are enforced by the gateway (see
+  "Completion Token Limit"). Rate limits and workspace budgets are added with the platform
+  security work (Day 12) and agent cost controls (Day 12).

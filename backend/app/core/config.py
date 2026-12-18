@@ -24,6 +24,8 @@ class Settings(BaseSettings):
     image_analysis_mode: str = "mock"
     groq_api_key: str = ""
     openrouter_api_key: str = ""
+    # Maximum completion tokens allowed for a single cloud generation request.
+    llm_max_completion_tokens: int = Field(default=4096, ge=1, le=65536)
     # Topic-analysis embedding configuration.
     topic_embedding_provider: str = "gemini"
     topic_embedding_model: str = "gemini/gemini-embedding-001"
