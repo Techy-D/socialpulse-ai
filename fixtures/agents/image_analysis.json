@@ -1,0 +1,60 @@
+{
+  "description": "A pair of handmade silver earrings on a wooden table next to a small cream card.",
+  "category": "product",
+  "main_subjects": [
+    "silver earrings",
+    "wooden table",
+    "small card"
+  ],
+  "dominant_colors": [
+    "silver",
+    "warm brown",
+    "cream"
+  ],
+  "text_in_image": [
+    "Handmade with love"
+  ],
+  "contains_people": false,
+  "quality": {
+    "overall": "good",
+    "issues": [],
+    "notes": [
+      "Sharp focus on the earrings.",
+      "Soft natural light."
+    ]
+  },
+  "platform_suitability": [
+    {
+      "platform": "instagram",
+      "fit": "good",
+      "reasons": [
+        "Square product shot works well in the feed."
+      ],
+      "suggestions": [
+        "Add the product name in the caption."
+      ]
+    },
+    {
+      "platform": "youtube",
+      "fit": "poor",
+      "reasons": [
+        "A square image does not fill a 16:9 thumbnail."
+      ],
+      "suggestions": [
+        "Crop or extend the background to 16:9 and add a short title."
+      ]
+    },
+    {
+      "platform": "linkedin",
+      "fit": "fair",
+      "reasons": [
+        "Looks consumer-focused rather than professional."
+      ],
+      "suggestions": [
+        "Pair it with a post about the craft or the business."
+      ]
+    }
+  ],
+  "confidence": "high",
+  "limitations": []
+}

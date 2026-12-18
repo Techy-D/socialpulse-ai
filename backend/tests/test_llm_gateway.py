@@ -79,22 +79,25 @@ async def test_generate_logs_usage(monkeypatch, caplog):
 
 
 def test_router_has_correct_fallback_configuration():
-    """Verify the primary and backup providers are configured in order."""
+    """Verify text fallbacks and the separate vision model."""
 
     from app.llm.router import (
         GROQ_MODEL,
         OPENROUTER_MODEL,
         PRIMARY_MODEL,
+        VISION_MODEL,
         build_router,
     )
 
     router = build_router()
 
     configured_models = {item["model_name"] for item in router.registry().all()}
+
     assert configured_models == {
         PRIMARY_MODEL,
         GROQ_MODEL,
         OPENROUTER_MODEL,
+        VISION_MODEL,
     }
 
     assert router.settings().fallbacks == [

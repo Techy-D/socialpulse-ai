@@ -5,6 +5,7 @@ from app.core.config import settings
 PRIMARY_MODEL = "socialpulse-primary"
 GROQ_MODEL = "socialpulse-groq"
 OPENROUTER_MODEL = "socialpulse-openrouter"
+VISION_MODEL = "socialpulse-vision"
 
 
 def build_router() -> Router:
@@ -30,6 +31,13 @@ def build_router() -> Router:
             "litellm_params": {
                 "model": "openrouter/openai/gpt-oss-120b",
                 "api_key": settings.openrouter_api_key or "disabled",
+            },
+        },
+        {
+            "model_name": VISION_MODEL,
+            "litellm_params": {
+                "model": "gemini/gemini-3.8-flash",
+                "api_key": settings.gemini_api_key or "disabled",
             },
         },
     ]

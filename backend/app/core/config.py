@@ -21,6 +21,7 @@ class Settings(BaseSettings):
     frontend_base_url: str = "http://localhost:3000"
 
     gemini_api_key: str = ""
+    image_analysis_mode: str = "mock"
     groq_api_key: str = ""
     openrouter_api_key: str = ""
     # Topic-analysis embedding configuration.
