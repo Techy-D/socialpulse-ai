@@ -348,3 +348,104 @@ The existing persistence function remains responsible for keyword-level collecti
 4. Evaluate additional trend-quality measures before introducing statistical confidence.
 5. Design historical observation persistence separately, with an approved database contract.
 6. Integrate classification into a higher-level API or scheduled workflow only after its interface and operational requirements are approved.
+
+## Day 11 — Opportunity Ranking and Draft Generation Handoff
+
+### Module purpose
+
+Day 11 closes the loop from trends to content. It turns Day 10 product-trend matches into reviewable opportunities, records accept/reject decisions, and generates Instagram, YouTube and LinkedIn drafts for accepted opportunities. The full API contract is in `docs/contracts/nlp.md` under "Day 11 — Opportunity Ranking API". Scoring itself is documented in "Day 10 — Product Relevance Scoring" and is not repeated here.
+
+### End-to-end flow
+
+```mermaid
+flowchart TD
+    A[TrendCollector<br/>Google Trends / YouTube search] --> B[Trend classification<br/>Day 8]
+    A --> T[(trends)]
+    B -. momentum not yet supplied to Day 10 endpoint .-> C
+    T --> C[Product relevance scoring<br/>Day 10]
+    P[(products)] --> C
+    C --> M[(trend_product_matches)]
+    M -->|synchronize| O[(opportunities<br/>pending / accepted / rejected)]
+    O -->|GET list: rejected excluded| U[User review]
+    U -->|accept / reject| O
+    O -->|accepted only| G[generate-drafts]
+    G --> CL{{claim_opportunity_draft_generation}}
+    CL --> AG[Content-generation agent<br/>Instagram, YouTube, LinkedIn]
+    AG --> PR{{persist_opportunity_drafts}}
+    PR --> D[(drafts)]
+    PR --> OD[(opportunity_drafts)]
+    AG -. failure .-> RL{{release_opportunity_draft_generation}}
+```
+
+### Main implementation files
+
+| File | Responsibility |
+|---|---|
+| `backend/app/api/v1/opportunity_routes.py` | HTTP endpoints, accept/reject decisions, draft-generation orchestration, authentication, workspace authorization and error mapping |
+| `backend/app/nlp/opportunity_service.py` | Synchronization of `trend_product_matches` into `opportunities`, preserving existing decisions |
+| `backend/app/api/v1/product_relevance_routes.py` | Day 10 scoring that produces `trend_product_matches` |
+
+### API endpoints
+
+- `GET /api/v1/workspaces/{workspace_id}/opportunities`
+- `POST /api/v1/workspaces/{workspace_id}/opportunities/{opportunity_id}/accept`
+- `POST /api/v1/workspaces/{workspace_id}/opportunities/{opportunity_id}/reject`
+- `POST /api/v1/workspaces/{workspace_id}/opportunities/{opportunity_id}/generate-drafts`
+
+All require an authenticated workspace member. See the contract for response fields and error codes.
+
+### Database tables and RPC functions
+
+Tables: `opportunities`, `opportunity_drafts`, `drafts`, `trend_product_matches`, `products`, `trends`.
+
+RPC functions: `claim_opportunity_draft_generation`, `release_opportunity_draft_generation`, `persist_opportunity_drafts`.
+
+The `opportunities` table carries the generation-state fields `draft_generation_status`, `draft_generation_started_at` and `draft_generation_token`.
+
+Migrations:
+- `0019_opportunities.sql`: opportunity and opportunity-draft tables, constraints and RLS.
+- `0020_opportunity_match_details.sql`: match-score column and its 0–1 constraint.
+- `0021_persist_opportunity_drafts.sql`: generation-state fields and the claim, release and atomic persistence RPCs.
+
+The opportunity listing reads database rows in pages of 1,000.
+
+### Opportunity behavior
+
+- Opportunities are created from `trend_product_matches` and start as `pending`.
+- Synchronization preserves existing decisions and never deletes opportunities, even if their match later disappears.
+- Only `pending` opportunities can be accepted or rejected, using a conditional update. A missing opportunity returns `404`; an already-decided one returns `409`.
+- Accepted opportunities are listed and can generate drafts.
+- Rejected opportunities stay in the database but are excluded from listing.
+
+### Draft generation and linking
+
+1. The opportunity must be `accepted`.
+2. If drafts are already linked through `opportunity_drafts`, they are returned with `200` and no generation call is made.
+3. Otherwise a generation claim is taken (UUID fencing token). A new request can take over a claim older than 600 seconds, after which the previous request's token can no longer persist drafts.
+4. The product, trend and workspace brand profile are loaded and the existing content-generation agent produces three drafts (Instagram, YouTube, LinkedIn).
+5. `persist_opportunity_drafts` stores the drafts and their `opportunity_drafts` links atomically, and the response is `201`.
+6. If generation fails, the request releases its own claim best-effort so a retry is possible.
+
+### Fixtures and tests
+
+Fixtures (synthetic): `fixtures/nlp/opportunity_catalog.json`, `opportunity_matches.json`, `opportunity_seed.json`, `opportunity_generated_drafts.json`.
+
+Tests: `backend/tests/test_opportunity_routes_api.py`, `backend/tests/test_opportunity_service.py`, `backend/tests/test_brand_profile_service.py`.
+
+Run from the repository root in PowerShell:
+
+```powershell
+$env:PYTHONPATH="backend"
+
+pytest backend\tests\test_opportunity_routes_api.py -q
+pytest backend\tests\test_opportunity_service.py -q
+pytest backend\tests\test_brand_profile_service.py -q
+```
+
+### Known gaps and limitations
+
+1. Database RPCs and the generation agent are mocked in tests. Locking, claim takeover and atomicity have not been verified against a real PostgreSQL instance, and no live LLM provider is exercised by the API tests.
+2. Decisions are one-way: there is no endpoint to reopen an accepted or rejected opportunity.
+3. Opportunities are not removed when their source match disappears.
+4. Scores inherit the Day 10 limitations (for example, momentum, sentiment and theme alignment are unavailable through the Day 10 endpoint).
+5. Draft generation is synchronous within the request; no scheduling or background workflow exists.

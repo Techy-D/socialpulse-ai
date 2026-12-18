@@ -9,7 +9,11 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from postgrest.exceptions import APIError
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.core.auth import get_current_user, require_workspace
+from app.core.auth import (
+    get_current_user,
+    require_workspace,
+    require_workspace_roles,
+)
 from app.db.supabase_client import get_supabase_client
 from app.services.publishing_queue import (
     drop_scheduled_post,
@@ -22,6 +26,7 @@ router = APIRouter(
     tags=["publishing-queue"],
 )
 
+require_workspace_admin = require_workspace_roles("owner", "admin")
 
 class RescheduleRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -54,7 +59,7 @@ def _map_database_error(exc: APIError) -> None:
 def reschedule_queue_item(
     schedule_id: UUID,
     payload: RescheduleRequest,
-    workspace_id: Annotated[UUID, Depends(require_workspace)],
+    workspace_id: Annotated[UUID, Depends(require_workspace_admin)],
     current_user: Annotated[dict, Depends(get_current_user)],
 ):
     """Change the publishing time of an approved scheduled post."""

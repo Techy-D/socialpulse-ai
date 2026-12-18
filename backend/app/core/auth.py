@@ -145,3 +145,92 @@ async def require_workspace(
         )
 
     return workspace_id
+
+
+async def get_workspace_member_role(user_id: str, workspace_id: str) -> str | None:
+    """Return the user's role in a workspace, or None if they are not a member."""
+    if not settings.supabase_url or not settings.supabase_service_role_key:
+        logger.error("Workspace role check skipped: Supabase configuration is missing")
+        raise WorkspaceMembershipCheckError("Supabase configuration is missing")
+
+    headers = {
+        "apikey": settings.supabase_service_role_key,
+        "Authorization": f"Bearer {settings.supabase_service_role_key}",
+    }
+
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            response = await client.get(
+                f"{settings.supabase_url.rstrip('/')}/rest/v1/workspace_members",
+                params={
+                    "workspace_id": f"eq.{workspace_id}",
+                    "user_id": f"eq.{user_id}",
+                    "select": "role",
+                    "limit": "1",
+                },
+                headers=headers,
+            )
+    except httpx.RequestError as exc:
+        logger.error("Workspace role request failed: %s", type(exc).__name__)
+        raise WorkspaceMembershipCheckError("role request failed") from None
+
+    if response.status_code != 200:
+        logger.error("Workspace role check failed: HTTP %s", response.status_code)
+        raise WorkspaceMembershipCheckError("role check failed")
+
+    try:
+        rows = response.json()
+    except ValueError:
+        raise WorkspaceMembershipCheckError("unreadable role response") from None
+
+    if not isinstance(rows, list):
+        raise WorkspaceMembershipCheckError("unexpected role response shape")
+
+    if not rows:
+        return None
+
+    role = rows[0].get("role")
+    if not isinstance(role, str):
+        raise WorkspaceMembershipCheckError("invalid workspace role")
+
+    return role
+
+
+def require_workspace_roles(*allowed_roles: str):
+    """Create a dependency that verifies workspace membership and role."""
+    allowed = frozenset(allowed_roles)
+    valid_roles = {"owner", "admin", "member"}
+
+    if not allowed or not allowed.issubset(valid_roles):
+        raise ValueError("Allowed roles must be owner, admin, or member")
+
+    async def _require_role(
+        workspace_id: UUID,
+        current_user: Annotated[dict, Depends(get_current_user)],
+    ) -> str:
+        try:
+            role = await get_workspace_member_role(
+                str(current_user["id"]),
+                str(workspace_id),
+            )
+        except WorkspaceMembershipCheckError:
+            raise HTTPException(
+                status_code=503,
+                detail="Could not verify workspace access",
+            ) from None
+
+        if role is None:
+            raise HTTPException(
+                status_code=403,
+                detail="Not a member of this workspace",
+            )
+
+        if role not in allowed:
+            raise HTTPException(
+                status_code=403,
+                detail="Insufficient workspace permissions",
+            )
+
+        return workspace_id
+
+    return _require_role

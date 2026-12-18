@@ -178,6 +178,11 @@ class FakeQuery:
                 col in payload and existing.get(col) == payload[col] for col in unique_cols
             ):
                 raise FakeAPIError("23505", "duplicate key value")
+
+            if self._table == NOTIFICATIONS and payload.get("dedupe_key") is not None:
+                dedupe_columns = ("workspace_id", "user_id", "dedupe_key")
+                if all(existing.get(column) == payload.get(column) for column in dedupe_columns):
+                    raise FakeAPIError("23505", "duplicate notification dedupe key")
         row = {**_defaults_for(self._table), **copy.deepcopy(payload)}
         rows.append(row)
         return copy.deepcopy(row)
@@ -422,6 +427,52 @@ class TestCreateNotification:
     def test_invalid_inputs_are_rejected(self, client, ids, overrides):
         with pytest.raises(NotificationValidationError):
             svc.create_notification(client, **_notification_kwargs(ids, **overrides))
+        assert client.count(NOTIFICATIONS) == 0
+
+    def test_dedupe_key_is_persisted_when_provided(self, client, ids):
+        row = svc.create_notification(
+            client,
+            **_notification_kwargs(ids),
+            dedupe_key="negative-sentiment:2026-12-18T15",
+        )
+
+        assert row["dedupe_key"] == "negative-sentiment:2026-12-18T15"
+
+    def test_duplicate_dedupe_race_returns_existing_notification(self, client, ids):
+        winner_id = str(uuid.uuid4())
+        dedupe_key = "negative-sentiment:2026-12-18T15"
+
+        def seed_winner(c: FakeSupabaseClient) -> None:
+            c.tables[NOTIFICATIONS].append(
+                {
+                    "id": winner_id,
+                    "workspace_id": ids["workspace"],
+                    "user_id": ids["user"],
+                    "type": "negative_sentiment_alert",
+                    "title": "Negative sentiment spike",
+                    "dedupe_key": dedupe_key,
+                }
+            )
+
+        client.before_next(NOTIFICATIONS, "insert", seed_winner)
+
+        row = svc.create_notification(
+            client,
+            **_notification_kwargs(ids),
+            dedupe_key=dedupe_key,
+        )
+
+        assert row["id"] == winner_id
+        assert client.count(NOTIFICATIONS) == 1
+
+    def test_blank_dedupe_key_is_rejected(self, client, ids):
+        with pytest.raises(NotificationValidationError):
+            svc.create_notification(
+                client,
+                **_notification_kwargs(ids),
+                dedupe_key="   ",
+            )
+
         assert client.count(NOTIFICATIONS) == 0
 
     def test_database_error_is_wrapped(self, client, ids):

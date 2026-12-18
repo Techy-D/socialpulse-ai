@@ -1,0 +1,101 @@
+{
+  "workspace_id": "11111111-1111-1111-1111-111111111111",
+  "image": {
+    "format": "png",
+    "mime_type": "image/png",
+    "width": 1080,
+    "height": 1080,
+    "aspect_ratio": 1.0,
+    "size_bytes": 45,
+    "sha256": "3f2e7adc1c5ccdcd325ef22e6150f4eedb66a4ccde15af9713305909e9253694"
+  },
+  "platform_fit": [
+    {
+      "platform": "instagram",
+      "aspect_ratio_ok": true,
+      "resolution_ok": true,
+      "recommended_size": "1080x1350 or 1080x1080",
+      "notes": []
+    },
+    {
+      "platform": "youtube",
+      "aspect_ratio_ok": false,
+      "resolution_ok": true,
+      "recommended_size": "1280x720",
+      "notes": [
+        "aspect ratio 1.0 is outside the recommended 1.6 to 1.95; it may be cropped"
+      ]
+    },
+    {
+      "platform": "linkedin",
+      "aspect_ratio_ok": true,
+      "resolution_ok": true,
+      "recommended_size": "1200x627",
+      "notes": []
+    }
+  ],
+  "insights": {
+    "description": "A pair of handmade silver earrings on a wooden table next to a small cream card.",
+    "category": "product",
+    "main_subjects": [
+      "silver earrings",
+      "wooden table",
+      "small card"
+    ],
+    "dominant_colors": [
+      "silver",
+      "warm brown",
+      "cream"
+    ],
+    "text_in_image": [
+      "Handmade with love"
+    ],
+    "contains_people": false,
+    "quality": {
+      "overall": "good",
+      "issues": [],
+      "notes": [
+        "Sharp focus on the earrings.",
+        "Soft natural light."
+      ]
+    },
+    "platform_suitability": [
+      {
+        "platform": "instagram",
+        "fit": "good",
+        "reasons": [
+          "Square product shot works well in the feed."
+        ],
+        "suggestions": [
+          "Add the product name in the caption."
+        ]
+      },
+      {
+        "platform": "youtube",
+        "fit": "poor",
+        "reasons": [
+          "A square image does not fill a 16:9 thumbnail."
+        ],
+        "suggestions": [
+          "Crop or extend the background to 16:9 and add a short title."
+        ]
+      },
+      {
+        "platform": "linkedin",
+        "fit": "fair",
+        "reasons": [
+          "Looks consumer-focused rather than professional."
+        ],
+        "suggestions": [
+          "Pair it with a post about the craft or the business."
+        ]
+      }
+    ],
+    "confidence": "high",
+    "limitations": []
+  },
+  "cache_hit": false,
+  "provider": "gemini",
+  "model": "gemini-3.8-flash",
+  "prompt_version": "v1"
+}

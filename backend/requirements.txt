@@ -13,3 +13,4 @@ pandas
 torch
 transformers
 pytrends
+python-multipart

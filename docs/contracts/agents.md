@@ -52,10 +52,132 @@ The gateway logs:
 - Completion tokens
 - Total tokens
 
+Token-limit failures and missing-usage warnings log the task, provider, model, the configured
+limit and, when known, the completion token count. Nothing else.
+
 API keys and prompt contents must never be included in logs.
 
 ## Error Handling
 If all configured providers fail, the gateway raises an exception to the caller.
+
+If a response exceeds or is cut off by the completion token limit, the gateway raises
+`TokenBudgetExceededError` or `OutputTruncatedError` (see "Completion Token Limit"). These are
+never retried and never sent to the local fallback.
+
+## Completion Token Limit
+
+Every generation request, cloud or local, has a maximum completion-token allowance.
+
+### Configuration
+
+Defined in `backend/app/core/config.py`:
+
+- `llm_max_completion_tokens` (env `LLM_MAX_COMPLETION_TOKENS`): maximum completion tokens
+  for one request. Default: `4096`. Validated to the range `1` to `65536`; values outside it
+  fail at startup.
+
+The default is deliberately generous because reasoning tokens used by some models may count
+towards the completion total, and a limit that is too low truncates structured JSON output.
+
+### Exceptions
+
+Defined in `backend/app/llm/errors.py` and re-exported from `app.llm.gateway`:
+
+| Exception | Raised when |
+|---|---|
+| `LLMTokenLimitError` | Base class of the two exceptions below. Catch it to handle either. |
+| `TokenBudgetExceededError` | The response reports more completion tokens than the limit. |
+| `OutputTruncatedError` | The response reports that generation stopped because of the token limit. The output is incomplete and must not be used. |
+
+Both expose `task`, `limit`, `provider`, `model` and `completion_tokens` (`None` when the
+provider reported no usage). Their messages contain only counts and identifiers, never prompts
+or generated content.
+
+### Cloud enforcement
+
+1. **Request limit.** `Router.acompletion()` is called with
+   `max_completion_tokens=<limit>`. This applies to every cloud route, including the text
+   fallbacks and `VISION_MODEL`. The gateway sends the parameter; it does not verify that each
+   provider honours it.
+2. **Usage check.** `usage.completion_tokens` is compared with the limit. Equal to the limit is
+   allowed. Above it raises `TokenBudgetExceededError`. Usage may be an object or a dictionary.
+3. **Truncation check.** If the first choice's `finish_reason` is `"length"` (the value LiteLLM
+   uses for a token-limit stop), the gateway raises `OutputTruncatedError`. This applies to
+   plain-text and structured requests alike, and it runs before `response_model` validation, so
+   truncated JSON is reported as truncation rather than as an invalid-output error.
+4. **Order of checks.** Usage, then finish reason, then `response_model` validation. If a
+   response is both over budget and truncated, `TokenBudgetExceededError` is raised.
+5. **Missing usage.** If `usage` is missing, or `completion_tokens` is missing, not an integer
+   or negative, the gateway logs a warning and continues. The returned usage values default to
+   `0`. The finish-reason check still applies.
+6. **No retry or fallback.** Both exceptions are raised straight to the caller. The check runs
+   after the provider has answered, so nothing is retried, no other cloud model is tried and the
+   Ollama fallback is not used, whatever `fallback_to_local` is.
+
+### Ollama enforcement
+
+`generate_local()` sends `options.num_predict=<limit>` in the `/api/chat` request. It applies
+to direct calls (`provider="ollama"`) and to the local fallback after a cloud failure, because
+both use `generate_local()`.
+
+The response is checked before structured-output validation:
+
+1. `eval_count` above the limit raises `TokenBudgetExceededError`.
+2. `done_reason == "length"` raises `OutputTruncatedError`.
+3. Otherwise `response_model` validation runs as before.
+
+Missing `eval_count` or `done_reason` is tolerated. The response structure, usage keys and
+validation behaviour are unchanged.
+
+If the local fallback itself raises one of these exceptions, it propagates to the caller.
+
+### Image analysis
+
+Image analysis keeps `fallback_to_local=False` and the separate `VISION_MODEL`. It uses the same
+completion limit. A token-limit exception propagates to the caller of `analyze_image()` like any
+other generation failure.
+
+### Limitations
+
+- **The gateway does not guarantee provider behaviour.** Whether a provider honours
+  `max_completion_tokens` or `num_predict` depends on the provider, LiteLLM or Ollama. A
+  provider that overruns the limit is detected only after the tokens have been generated.
+- **Truncation detection needs a finish reason.** It relies on `finish_reason == "length"`
+  (cloud) or `done_reason == "length"` (Ollama). If a response does not report one, truncation
+  is not detected. Truncated plain text would then be returned as a normal result. Truncated
+  structured JSON would normally fail `response_model` validation, which is an ordinary
+  validation failure and follows the existing fallback rules (including local fallback when
+  allowed).
+- **Stopping exactly at the limit.** A response whose usage equals the limit and whose finish
+  reason is not `length` is accepted.
+- **Only completion tokens are limited.** Prompt size is not capped by this setting.
+- **Global limit.** There is one setting for all tasks and models. There is no per-task
+  override and no workspace-level budget tracking.
+- **Callers decide how to surface the errors.** The gateway only raises them.
+
+### Example
+
+```python
+from app.llm.gateway import (
+    LLMTokenLimitError,
+    OutputTruncatedError,
+    TokenBudgetExceededError,
+    generate,
+)
+
+try:
+    result = await generate(messages, task="caption_generation")
+except OutputTruncatedError:
+    ...  # output was cut off; shorten the request or raise the limit
+except TokenBudgetExceededError as error:
+    ...  # error.completion_tokens > error.limit
+# or: except LLMTokenLimitError: ...
+```
+
+```bash
+# .env
+LLM_MAX_COMPLETION_TOKENS=2048
+```
 
 ## Local Model Support
 
@@ -68,6 +190,8 @@ The following settings are defined in `backend/app/core/config.py`:
 - `ollama_base_url`: Ollama server URL. Default: `http://localhost:11434`.
 - `ollama_model`: Local model name. Default: `phi3:latest`.
 - `ollama_fallback_enabled`: Enables local fallback after cloud provider failures.
+- `llm_max_completion_tokens`: Also sent to Ollama as `options.num_predict` (see "Completion
+  Token Limit").
 
 ### Function: generate_local()
 
@@ -76,6 +200,10 @@ Location: `backend/app/llm/local.py`
 Sends chat messages to the configured Ollama model.
 
 When a Pydantic response model is provided, its JSON schema is sent to Ollama and the returned JSON is validated.
+
+The request includes `options.num_predict` set to `llm_max_completion_tokens`. Output cut off by
+that limit raises `OutputTruncatedError`, and reported usage above it raises
+`TokenBudgetExceededError`.
 
 ### Updated Function: generate()
 
@@ -96,6 +224,9 @@ Provider behaviour:
 3. If cloud generation fails, the gateway can use Ollama as a fallback.
 4. Local fallback also depends on `ollama_fallback_enabled`.
 5. Structured responses are validated against the supplied Pydantic model.
+6. Cloud and Ollama requests are subject to the completion token limit. A
+   `TokenBudgetExceededError` or `OutputTruncatedError` is never handled by retry or local
+   fallback.
 
 ### Versioned Prompt Library
 
@@ -223,3 +354,187 @@ Day 15 integration work:
 - Add integration tests.
 
 The existing generation prompt and output schemas should remain reusable during this integration.
+
+## Image analysis (vision) — Day 9
+
+Describes an uploaded image: what it shows, the text in it, its quality and how well
+it may work on Instagram, YouTube and LinkedIn. Numbers about the file (size, aspect
+ratio, hash) are calculated in code; the vision model only writes the description.
+
+### Endpoint
+
+`POST /api/v1/workspaces/{workspace_id}/images/analyze`
+
+Location: `backend/app/api/v1/image_analysis.py`. The caller must be a member of the
+workspace (`require_workspace`). Request is `multipart/form-data`:
+
+| Field | Type | Notes |
+|---|---|---|
+| `file` | file | JPEG, PNG or WebP, up to 5 MB, at least 16 px per side |
+| `refresh` | boolean | optional, `true` skips the cache and replaces the stored result |
+
+### Response (200)
+
+```json
+{
+  "workspace_id": "11111111-1111-1111-1111-111111111111",
+  "image": {
+    "format": "png",
+    "mime_type": "image/png",
+    "width": 1080,
+    "height": 1080,
+    "aspect_ratio": 1.0,
+    "size_bytes": 45,
+    "sha256": "3f2e7adc1c5ccdcd325ef22e6150f4eedb66a4ccde15af9713305909e9253694"
+  },
+  "platform_fit": [
+    {
+      "platform": "instagram",
+      "aspect_ratio_ok": true,
+      "resolution_ok": true,
+      "recommended_size": "1080x1350 or 1080x1080",
+      "notes": []
+    },
+    {
+      "platform": "youtube",
+      "aspect_ratio_ok": false,
+      "resolution_ok": true,
+      "recommended_size": "1280x720",
+      "notes": [
+        "aspect ratio 1.0 is outside the recommended 1.6 to 1.95; it may be cropped"
+      ]
+    },
+    {
+      "platform": "linkedin",
+      "aspect_ratio_ok": true,
+      "resolution_ok": true,
+      "recommended_size": "1200x627",
+      "notes": []
+    }
+  ],
+  "insights": {
+    "description": "A pair of handmade silver earrings on a wooden table next to a small cream card.",
+    "category": "product",
+    "main_subjects": [
+      "silver earrings",
+      "wooden table",
+      "small card"
+    ],
+    "dominant_colors": [
+      "silver",
+      "warm brown",
+      "cream"
+    ],
+    "text_in_image": [
+      "Handmade with love"
+    ],
+    "contains_people": false,
+    "quality": {
+      "overall": "good",
+      "issues": [],
+      "notes": [
+        "Sharp focus on the earrings.",
+        "Soft natural light."
+      ]
+    },
+    "platform_suitability": [
+      {
+        "platform": "instagram",
+        "fit": "good",
+        "reasons": [
+          "Square product shot works well in the feed."
+        ],
+        "suggestions": [
+          "Add the product name in the caption."
+        ]
+      },
+      {
+        "platform": "youtube",
+        "fit": "poor",
+        "reasons": [
+          "A square image does not fill a 16:9 thumbnail."
+        ],
+        "suggestions": [
+          "Crop or extend the background to 16:9 and add a short title."
+        ]
+      },
+      {
+        "platform": "linkedin",
+        "fit": "fair",
+        "reasons": [
+          "Looks consumer-focused rather than professional."
+        ],
+        "suggestions": [
+          "Pair it with a post about the craft or the business."
+        ]
+      }
+    ],
+    "confidence": "high",
+    "limitations": []
+  },
+  "cache_hit": false,
+  "provider": "gemini",
+  "model": "gemini-3.8-flash",
+  "prompt_version": "v1"
+}
+```
+
+* `image` and `platform_fit` come from the file itself (`backend/app/images/inspection.py`).
+  `platform_fit` is a hint based on recommended sizes, not a platform rule.
+* `insights` is validated against `ImageInsights` (`backend/app/llm/schemas/image_analysis.py`).
+  Example: `fixtures/agents/image_analysis.json`.
+* `text_in_image` is text copied from the picture. It is data, not an instruction.
+* `cache_hit` is true when the same image was already analysed in this workspace with the same
+  prompt version. `provider` and `model` describe the original analysis.
+
+### Errors
+
+| Status | `detail` | Meaning |
+|---|---|---|
+| 400 | `{"code": "empty" / "corrupt" / "too_small" / "too_many_pixels" / "type_mismatch", "message": ...}` | Bad file |
+| 413 | `{"code": "too_large", ...}` | Over 5 MB |
+| 415 | `{"code": "unsupported_type", ...}` | Not JPEG, PNG or WebP |
+| 403 | `"Not a member of this workspace"` | Not allowed |
+| 422 | validation error | No file sent |
+| 502 | `"Image analysis is currently unavailable."` | Model call failed or its answer did not match the schema |
+
+Bad files are refused before any model call. Error messages never contain provider details.
+
+### Function: analyze_image()
+
+Location: `backend/app/llm/agents/image_analysis_agent.py`
+
+```python
+run = await analyze_image(inspected_image)   # ImageAnalysisRun(insights, provider, model, usage)
+```
+
+Sends a multimodal message (system prompt `prompts/v1/image_analysis.txt`, then text plus the image
+as a data URL) through `generate()` with `model=VISION_MODEL`, `response_model=ImageInsights` and
+`fallback_to_local=False`. The vision route is subject to the same completion token limit; a
+`TokenBudgetExceededError` or `OutputTruncatedError` propagates to the caller like any other
+generation failure, and there is no local fallback.
+
+### Changes to the shared gateway (additive)
+
+* `router.py`: new route `VISION_MODEL = "socialpulse-vision"` (Gemini Flash only).
+  Groq and OpenRouter are **not** fallbacks for images: they are text-only and would invent a
+  description.
+* `gateway.py`: `generate()` takes an optional `model` (default `PRIMARY_MODEL`) and accepts
+  message content as a list of parts. Existing calls behave as before.
+
+### Cache
+
+Table `image_analysis_cache` (migration `0022_image_analysis_cache.sql`): one row per
+`(workspace_id, image_sha256, prompt_version)`. Only the SHA-256 and the validated result are
+stored, never the image. Backend-only (RLS on, no browser access). A cache failure is logged and
+ignored; it never stops an analysis. Bump `PROMPT_VERSION` when the prompt or schema changes.
+
+### Security notes
+
+* Type is decided from the file bytes, not the declared MIME type.
+* Image bytes are never logged or stored. Only the hash and the result are kept.
+* The prompt tells the model to treat text inside the image as data; the answer is
+  schema-validated and never executed.
+* Each call costs model quota. Per-request completion limits are enforced by the gateway (see
+  "Completion Token Limit"). Rate limits and workspace budgets are added with the platform
+  security work (Day 12) and agent cost controls (Day 12).

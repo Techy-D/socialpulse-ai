@@ -1,0 +1,62 @@
+{
+  "initial": [
+    {
+      "workspace_id": "50000000-0000-4000-8000-000000000001",
+      "product_id": "10000000-0000-4000-8000-000000000001",
+      "trend_id": "20000000-0000-4000-8000-000000000001",
+      "match_score": 0.82,
+      "match_reason": "Running shoes searches rise with the Cloudstep Runner's lightweight cushioned design."
+    },
+    {
+      "workspace_id": "50000000-0000-4000-8000-000000000001",
+      "product_id": "10000000-0000-4000-8000-000000000001",
+      "trend_id": "20000000-0000-4000-8000-000000000002",
+      "match_score": 0.64,
+      "match_reason": "Casual sneaker interest overlaps with everyday wear of the Cloudstep Runner."
+    },
+    {
+      "workspace_id": "50000000-0000-4000-8000-000000000001",
+      "product_id": "10000000-0000-4000-8000-000000000002",
+      "trend_id": "20000000-0000-4000-8000-000000000003",
+      "match_score": 0.91,
+      "match_reason": "Hiking boot demand matches the Trail Grip Boot's waterproof, high-traction build."
+    },
+    {
+      "workspace_id": "50000000-0000-4000-8000-000000000002",
+      "product_id": "10000000-0000-4000-8000-000000000003",
+      "trend_id": "20000000-0000-4000-8000-000000000004",
+      "match_score": 0.7,
+      "match_reason": "Loafer interest matches the Harbor Loafer."
+    }
+  ],
+  "refreshed": [
+    {
+      "workspace_id": "50000000-0000-4000-8000-000000000001",
+      "product_id": "10000000-0000-4000-8000-000000000001",
+      "trend_id": "20000000-0000-4000-8000-000000000001",
+      "match_score": 0.93,
+      "match_reason": "Refreshed: momentum for running shoes strengthened this week."
+    },
+    {
+      "workspace_id": "50000000-0000-4000-8000-000000000001",
+      "product_id": "10000000-0000-4000-8000-000000000001",
+      "trend_id": "20000000-0000-4000-8000-000000000002",
+      "match_score": 0.71,
+      "match_reason": "Refreshed: casual sneakers now overlap more with everyday running wear."
+    },
+    {
+      "workspace_id": "50000000-0000-4000-8000-000000000001",
+      "product_id": "10000000-0000-4000-8000-000000000002",
+      "trend_id": "20000000-0000-4000-8000-000000000003",
+      "match_score": 0.88,
+      "match_reason": "Refreshed: hiking boot demand remains strong for waterproof boots."
+    },
+    {
+      "workspace_id": "50000000-0000-4000-8000-000000000002",
+      "product_id": "10000000-0000-4000-8000-000000000003",
+      "trend_id": "20000000-0000-4000-8000-000000000004",
+      "match_score": 0.7,
+      "match_reason": "Loafer interest matches the Harbor Loafer."
+    }
+  ]
+}

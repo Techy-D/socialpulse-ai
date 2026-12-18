@@ -935,3 +935,451 @@ Product comparisons are not populated until a verified feedback-to-product relat
 ### Limitations
 
 Clustering quality depends on feedback volume, language consistency and embedding quality. Small datasets may return an `insufficient_data` result instead of themes. Outliers are not assigned to a theme.
+
+## Day 10 — Product Relevance Scoring
+
+### Purpose
+
+Score and rank a workspace's collected trends against one product, with an
+explanation for every score. The result is returned to the caller and saved as
+the product's current trend matches.
+
+### Python modules
+
+| Module | Responsibility |
+|---|---|
+| `backend/app/api/v1/product_relevance_routes.py` | Endpoint, request and response models, orchestration, persistence |
+| `backend/app/analytics/product_relevance.py` | Pure, I/O-free scoring, ranking and explanations (`SCORING_VERSION` `1.0`) |
+| `backend/app/analytics/product_profile.py` | Product profile normalization and embedding text |
+| `backend/app/analytics/product_embedding_ingestion.py` | Product embedding generation |
+| `backend/app/analytics/product_embedding_store.py` | Supabase (PostgREST) access for products and product embeddings |
+
+### Endpoint
+
+`POST /api/v1/workspaces/{workspace_id}/products/{product_id}/relevance`
+
+Both path parameters must be valid UUIDs.
+
+### Authentication and authorization
+
+- Requires an authenticated user (`401` when authentication is missing or invalid).
+- The user must be a member of `workspace_id` (`403` otherwise), enforced by the `require_workspace` dependency before any work is done.
+- Every read and write is scoped to the path workspace. A product that belongs to another workspace is reported as not found.
+
+### Request
+
+```json
+{
+  "include_theme_analysis": true
+}
+```
+
+| Field | Type | Default | Description |
+|---|---|---|---|
+| `include_theme_analysis` | boolean | `true` | Run the existing audience theme pipeline. Theme analysis can succeed, but theme alignment is currently unavailable (see Theme alignment limitation). |
+
+The JSON body is required; send `{}` to use the default. Additional fields are rejected with `422`. Brand-safety rules cannot be supplied by the client; they are loaded server-side for the workspace.
+
+### Response
+
+`200 OK`:
+
+```json
+{
+  "workspace_id": "5b2f0a6e-1c3d-4e8a-9b7f-2d4c6e8a0b1c",
+  "product_id": "c7d1e9f3-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+  "embedding_status": "ok",
+  "theme_analysis_status": "ok",
+  "persisted_count": 1,
+  "matches": [
+    {
+      "trend_id": "0e1f2a3b-4c5d-4e6f-8a7b-9c0d1e2f3a4b",
+      "keyword": "trail running shoes",
+      "rank": 1,
+      "match_score": 0.7124,
+      "match_reason": "Trend 'trail running shoes' scores 71.2/100 for product 'Aero Trail Runner'. semantic similarity 82/100 at 54.5% weight (...); keyword/category alignment 58/100 at 45.5% weight (...). Unavailable and excluded: trend momentum (no trend classification available); audience sentiment (no sentiment analysis available); audience theme alignment (no product-linked theme evidence available). Their weight was redistributed proportionally across the available factors.",
+      "weight_coverage": 55.0,
+      "missing_factors": ["trend_momentum", "audience_sentiment", "theme_alignment"]
+    }
+  ],
+  "excluded_trends": [
+    {
+      "trend_id": "2a3b4c5d-6e7f-4a8b-9c9d-1e2f3a4b5c6d",
+      "keyword": "cheap replica sneakers",
+      "rule_type": "blocked_keyword",
+      "rule_value": "replica",
+      "reason": "Trend matches blocked keyword 'replica'."
+    }
+  ],
+  "unscored_trends": [
+    {
+      "trend_id": "4c5d6e7f-8a9b-4cad-9ebe-3a4b5c6d7e8f",
+      "keyword": "!!!",
+      "reason": "No relevance score for trend '!!!' and product 'Aero Trail Runner': available factors cover 0% of the configured weight. Unavailable and excluded: ..."
+    }
+  ]
+}
+```
+
+Text in the example is shortened with `...`; see the fixture for complete strings. The example is illustrative: `persisted_count` always equals `len(matches)`, and an unscored trend like the one shown occurs only when a trend has no usable keyword terms and no embedding evidence.
+
+| Field | Description |
+|---|---|
+| `workspace_id`, `product_id` | Echo of the path parameters. |
+| `embedding_status` | `ok`: a current product embedding exists and every eligible trend was embedded. `unavailable`: eligible trends exist but embeddings could not be used. `not_needed`: there were no eligible trends. |
+| `theme_analysis_status` | `ok`: theme analysis returned status `ok` or `partial`. This does not mean theme alignment was scored. `unavailable`: it was requested but could not run or was not usable. `skipped`: not requested, or no eligible trends. |
+| `persisted_count` | Number of matches saved; always equals `len(matches)`. |
+| `matches` | Scored trends, best first. |
+| `excluded_trends` | Trends removed by brand-safety rules. |
+| `unscored_trends` | Eligible trends that could not be scored. |
+
+`matches[]`:
+
+| Field | Description |
+|---|---|
+| `trend_id`, `keyword` | The trend. |
+| `rank` | 1-based position. |
+| `match_score` | Score on a 0–1 scale (final 0–100 score divided by 100, four decimals). |
+| `match_reason` | Readable explanation (see below); also the persisted reason. |
+| `weight_coverage` | Percent of the configured weight backed by available evidence. |
+| `missing_factors` | Factors excluded for lack of evidence, from `semantic_similarity`, `keyword_category`, `trend_momentum`, `audience_sentiment`, `theme_alignment`. |
+
+`excluded_trends[]` has `trend_id`, `keyword`, `rule_type`, `rule_value` and `reason`. `unscored_trends[]` has `trend_id`, `keyword` and `reason`.
+
+The per-factor score breakdown is not a separate response field. It is carried in `match_reason`. The pure scorer's internal result (`TrendRelevanceResult`) also holds per-component `score`, `configured_weight`, `effective_weight`, `contribution`, `available` and `detail`; the fixture shows it under `scoring_results` for reference.
+
+### Trend selection
+
+- Only trend rows of the workspace with `source_status` `checked` are used.
+- One candidate per normalized keyword (whitespace-collapsed, case-insensitive) and region: the most recent row.
+- Brand safety runs before any scoring work, then eligible trends are embedded and scored.
+
+### Scoring
+
+Every factor is normalized to 0–100. The final score is the weighted sum of the available factors.
+
+| Factor | Default weight | Basis |
+|---|---|---|
+| `semantic_similarity` | 30% | Cosine similarity between product and trend embeddings, mapped linearly from a floor of 0.0 to a ceiling of 1.0 (clamped). |
+| `keyword_category` | 25% | 70% keyword alignment (phrase and token overlap against product keywords and name, with half credit for description-only matches) and 30% category alignment. If only one part is available it is used alone. |
+| `trend_momentum` | 20% | Momentum label (`emerging` 100, `growing` 85, `stable` 50, `declining` 15) shrunk toward 50 by confidence (`high` 1.0, `moderate` 0.85, `low` 0.65). Currently unavailable through this endpoint. |
+| `audience_sentiment` | 15% | Positive = 100, neutral = 50, negative = 0 over confident reactions, pulled toward 50 by the share of low-confidence predictions. Requires at least 5 confident reactions. Currently unavailable through this endpoint. |
+| `theme_alignment` | 10% | Share of theme evidence (documents weighted by theme confidence) attributed to this product. Requires product-linked theme evidence and at least 5 theme evidence documents. Currently unavailable through this endpoint. |
+
+Weights are percentages and must total exactly 100.
+
+```
+effective_weight(f) = configured_weight(f) / sum(configured weights of available factors) * 100
+final_score         = sum(score(f) * effective_weight(f) / 100)   over available factors
+```
+
+### Missing evidence and score availability
+
+- A factor without valid evidence is unavailable, excluded from the sum, and listed in `missing_factors` with the reason in the explanation. Its weight is redistributed proportionally across the available factors.
+- `weight_coverage` is the sum of the configured weights of the available factors.
+- A trend is scored when at least one factor is available (the default minimum weight coverage is 0%). Otherwise it is `unscored`, has no rank, and appears in `unscored_trends`.
+- Because coverage can differ, scores based on little evidence are not directly comparable with fuller ones; check `weight_coverage`.
+- Ranking order: score descending, then `weight_coverage` descending, then `trend_id`.
+
+Worked example (semantic similarity 82 and keyword/category 58.33 available; the other three unavailable): coverage is 55.0; effective weights are 30/55 = 54.55% and 25/55 = 45.45%; the score is 82 × 0.5455 + 58.33 × 0.4545 ≈ 71.24.
+
+Evidence limits:
+
+- The `trends` table holds no classification, sentiment, category or related terms, and the endpoint does not invent them. In this endpoint `trend_momentum` and `audience_sentiment` are therefore always unavailable. The scorer supports them when callers supply the evidence.
+- Momentum is unavailable when the classification is missing, `insufficient_data`, unsupported, or has no confidence.
+- Sentiment uses positive/negative/neutral counts and confidence. The Day 9 risk flag is not sentiment polarity and is not used.
+- Audience intent is not inferred.
+
+### Theme alignment limitation
+
+Theme analysis and theme alignment are separate. With `include_theme_analysis` true, the endpoint runs the existing audience theme pipeline, and `theme_analysis_status` can be `ok` even though `theme_alignment` is unavailable.
+
+- `load_topic_documents()` currently assigns `product_id=None` to every loaded topic document. The feedback-to-product association is not populated, so the pipeline yields no product-linked theme evidence.
+- The current endpoint therefore cannot score product-linked themes. `theme_alignment` is reported in `missing_factors` for every match, its weight is redistributed across the available factors, and the explanation lists it as unavailable.
+- The endpoint does not create a synthetic product association to fill the gap.
+- Theme alignment becomes scorable only once a verified feedback-to-product relationship exists and the topic pipeline populates product links. Until then, do not treat a successful theme analysis as evidence of product relevance.
+- Theme alignment, when it exists, is computed per product, so every trend in one request would receive the same theme score.
+
+### Explanation
+
+`match_reason` states the final score and product, then each available factor with its score, effective weight and basis, ordered by contribution. It then lists unavailable factors with reasons and notes that their weight was redistributed. Unscored trends get a reason stating the covered weight and the unavailable factors.
+
+### Brand-safety exclusions
+
+Brand-safety rules are hard exclusions, not weighted factors. They are loaded server-side for the workspace and evaluated before scoring. An excluded trend is never embedded, scored, ranked or persisted, and is reported in `excluded_trends` with its rule and reason.
+
+### Product embeddings
+
+- The product profile is built from the product's available name, description, category and keywords. A product needs at least a name, description or keywords (category alone is not enough).
+- Each stored embedding records model, dimension and a content hash of the prepared profile text.
+- Ingestion skips products whose stored hash and dimension are unchanged, unless forced. Forced re-embedding is an internal option and is not exposed by this endpoint.
+- Ingestion generates all embeddings before writing; a provider failure stores nothing. Stored embeddings of one model in a workspace must share one dimension, otherwise ingestion raises a dimension-mismatch error.
+- Upserts are chunked and not atomic across chunks; a later chunk failure leaves earlier chunks stored and is re-runnable.
+- The scorer only uses a product embedding whose stored hash matches the current profile text. A stale or missing embedding makes semantic similarity unavailable.
+- Trend keywords are embedded with the product's model and dimension. Semantic similarity is unavailable for a trend whose model or dimension differs from the product's.
+- Ingestion or embedding failures do not fail the request; they degrade to `embedding_status` `unavailable` and a logged error type (messages are not logged).
+
+### Persistence
+
+Matches are saved with the `replace_trend_product_matches` RPC:
+
+```json
+{
+  "p_workspace_id": "<workspace uuid>",
+  "p_product_id": "<product uuid>",
+  "p_matches": [
+    {"trend_id": "<trend uuid>", "match_score": 0.7124, "match_reason": "<explanation>"}
+  ]
+}
+```
+
+- `match_score` is stored on a 0–1 scale; `match_reason` stores the readable explanation.
+- The RPC replaces all previous matches for the product in one transaction.
+- Only scored matches are persisted. Excluded and unscored trends are not.
+- When no trend is eligible or scorable, an empty `p_matches` list is sent, which clears the product's previous matches.
+
+### Validation and errors
+
+| Status | Cause |
+|---|---|
+| `401` | Missing or invalid authentication. |
+| `403` | User is not a member of the workspace. |
+| `404` | `Product not found.` (absent, or in another workspace). |
+| `422` | Invalid UUID, missing body, unknown request field, or `Product needs a name, description or keywords to be scored.` |
+| `503` | `Product could not be loaded.`, `Brand-safety settings could not be loaded.`, `Trend data could not be loaded.` or `Relevance matches could not be saved.` |
+
+Error details are fixed generic messages; database, provider and exception details are not returned. A failure to load brand-safety settings never means "no rules": the request fails before scoring. Embedding and theme-analysis failures are not errors; they return `200` with `unavailable` statuses.
+
+### Fixtures
+
+- `fixtures/nlp/product_relevance_sample.json`: A synthetic product profile, default scoring configuration and two scenarios: `semantic_and_keyword_evidence` (successful theme analysis with theme alignment unavailable) and `keyword_only_evidence` (with an unscored trend). Each has the request, internal scoring results, the API response and the persisted RPC payload. All identifiers and text are illustrative and are not live API output.
+
+### Known limitations
+
+- Momentum and sentiment are not available through this endpoint until the trends pipeline supplies per-trend classification and sentiment.
+- Theme alignment is not available through this endpoint until the feedback-to-product association is populated (`load_topic_documents()` currently sets `product_id=None`). Successful theme analysis does not imply a theme score.
+- Theme alignment, once available, is product-level, not trend-specific.
+- Cosine calibration (floor 0, ceiling 1) is a default and may need tuning per embedding model.
+- Weights and thresholds are configuration defaults, not request parameters.
+- Scores are heuristic relevance estimates, not predictions of performance.
+
+## Day 11 — Opportunity Ranking API
+
+### Purpose and data flow
+
+Day 10 saves scored trend matches for each product in `trend_product_matches`. Day 11 turns those matches into workspace-scoped **opportunities** that a user can rank, accept or reject, and then generate platform drafts from.
+
+```text
+trend_product_matches (Day 10)
+        |
+        v   synchronization (opportunity_service.py)
+opportunities  (pending / accepted / rejected)
+        |
+        +-- GET  .../opportunities                       list ranked, non-rejected
+        +-- POST .../opportunities/{id}/accept           pending -> accepted
+        +-- POST .../opportunities/{id}/reject           pending -> rejected
+        +-- POST .../opportunities/{id}/generate-drafts  accepted only
+                |
+                v
+        drafts + opportunity_drafts (linked by RPC)
+```
+
+- `trend_product_matches` are synchronized into workspace-scoped `opportunities`.
+- Synchronization preserves existing opportunity decisions (an accepted or rejected opportunity keeps its status).
+- Synchronization does not delete opportunities whose matches later disappear (for example when Day 10 scoring is re-run and the match is no longer produced).
+- Opportunities have the statuses `pending`, `accepted` and `rejected`.
+- Rejected opportunities remain persisted but are excluded from listing.
+
+### Python modules
+
+| File | Responsibility |
+|---|---|
+| `backend/app/api/v1/opportunity_routes.py` | HTTP endpoints, accept/reject decisions, draft-generation orchestration, authentication, workspace authorization and error mapping |
+| `backend/app/nlp/opportunity_service.py` | Synchronization of `trend_product_matches` into `opportunities`, preserving existing decisions |
+
+The brand-profile loading used before generation is covered by `backend/tests/test_brand_profile_service.py`. The existing content-generation agent is reused; Day 11 does not introduce a new generation agent.
+
+### Authentication and authorization
+
+- Every endpoint requires an authenticated user (`401` when authentication is missing or invalid).
+- The user must be a member of `workspace_id` (`403` otherwise). Membership is enforced by the same workspace dependency used by the Day 10 endpoint, before any work is done.
+- Every read and write is scoped to the path workspace. An opportunity that belongs to another workspace is reported as not found.
+
+### Endpoints
+
+All four endpoints are under `/api/v1/workspaces/{workspace_id}`.
+
+| Method | Path |
+|---|---|
+| `GET` | `/api/v1/workspaces/{workspace_id}/opportunities` |
+| `POST` | `/api/v1/workspaces/{workspace_id}/opportunities/{opportunity_id}/accept` |
+| `POST` | `/api/v1/workspaces/{workspace_id}/opportunities/{opportunity_id}/reject` |
+| `POST` | `/api/v1/workspaces/{workspace_id}/opportunities/{opportunity_id}/generate-drafts` |
+
+#### `GET .../opportunities`
+
+Synchronizes the workspace's `trend_product_matches` into `opportunities` and returns the workspace's opportunities. Rejected opportunities are excluded from the result. Database rows are read in pages of 1,000.
+
+List response fields:
+
+| Field | Description |
+|---|---|
+| `workspace_id` | Echo of the path parameter. |
+| `total` | Number of opportunities returned. |
+| `opportunities` | The opportunity objects described below. |
+
+Opportunity fields:
+
+| Field | Description |
+|---|---|
+| `id` | Opportunity identifier. |
+| `product_id` | The product the opportunity is for. |
+| `trend_id` | The matched trend. |
+| `status` | `pending`, `accepted` or `rejected` (listing never returns `rejected`). |
+| `match_score` | Match score on a 0–1 scale; nullable. |
+| `match_reason` | Readable explanation carried over from the match; nullable. |
+| `created_at` | Creation timestamp. |
+| `updated_at` | Last update timestamp. |
+
+Relevant errors: `401`, `403`, and `503` when opportunity data cannot be loaded or synchronized.
+
+#### `POST .../opportunities/{opportunity_id}/accept` and `.../reject`
+
+Record a decision on one opportunity. Both return the updated opportunity object (fields above).
+
+- Only `pending` opportunities can be decided.
+- The update is conditional on the opportunity still being `pending`, so two concurrent decisions cannot both succeed.
+- A missing opportunity returns `404`.
+- An already-decided opportunity (`accepted` or `rejected`) returns `409`.
+- `accept` sets the status to `accepted`; `reject` sets it to `rejected`. A rejected opportunity stays persisted and is hidden from listing.
+
+Relevant errors: `401`, `403`, `404`, `409`, `422` for an invalid UUID path parameter, and `503` when the repository is unavailable.
+
+#### `POST .../opportunities/{opportunity_id}/generate-drafts`
+
+Generates, persists and links the platform drafts for an accepted opportunity.
+
+- Only `accepted` opportunities can generate drafts.
+- The product, the trend and the workspace-specific brand profile are loaded before generation.
+- The existing content-generation agent is reused.
+- Three platform drafts are generated: Instagram, YouTube and LinkedIn.
+- Drafts are persisted and linked to the opportunity through `opportunity_drafts`.
+- If linked drafts already exist, they are returned without another generation call.
+- A newly generated set returns HTTP `201`; existing linked drafts return HTTP `200`.
+
+Concurrency and failure handling:
+
+- Concurrent requests are protected by database generation claims with UUID fencing tokens (`claim_opportunity_draft_generation`).
+- A claim older than 600 seconds can be taken over by a new request.
+- Fencing: taking over a stale claim issues a new UUID token. The previous request's token can no longer persist drafts after takeover, so a slow or abandoned request cannot overwrite or duplicate the new request's result.
+- A failed generation attempt releases its own claim on a best-effort basis (`release_opportunity_draft_generation`), which allows a retry. If the release itself fails, the claim expires after the 600-second window.
+- Persistence of the drafts and their links is performed atomically by the database RPC `persist_opportunity_drafts`.
+
+Response fields:
+
+| Field | Description |
+|---|---|
+| `workspace_id` | Echo of the path parameter. |
+| `opportunity_id` | The opportunity the drafts belong to. |
+| `generated` | Whether this request generated new drafts (`true` with `201`) or returned existing linked drafts (`false` with `200`). |
+| `draft_ids` | Identifiers of the linked drafts. |
+| `drafts` | The draft objects described below. |
+
+Draft fields:
+
+| Field | Description |
+|---|---|
+| `id` | Draft identifier. |
+| `trend_id` | The trend the draft was generated for. |
+| `platform` | `instagram`, `youtube` or `linkedin`. |
+| `status` | Draft status. |
+| `content` | Draft content. |
+| `created_at` | Creation timestamp. |
+| `updated_at` | Last update timestamp. |
+
+Error responses:
+
+| Status | Cause |
+|---|---|
+| `401` | Missing or invalid authentication. |
+| `403` | User is not a member of the workspace. |
+| `404` | The opportunity (or a required product or trend) does not exist in this workspace. |
+| `409` | The opportunity is not in the `accepted` status, or generation cannot proceed because of the claim state. |
+| `422` | Invalid UUID path parameter. |
+| `502` | Draft generation by the content-generation agent failed. |
+| `503` | A repository, database RPC or provider configuration required for the request is unavailable. |
+
+Error details are fixed, generic messages; database, provider and exception details are not intended to be returned.
+
+### Database objects
+
+| Object | Purpose |
+|---|---|
+| `trend_product_matches` | Day 10 output: scored matches between a product and a trend. The source for synchronization. |
+| `products` | Workspace products; each opportunity references one (`product_id`). |
+| `trends` | Collected trends; each opportunity references one (`trend_id`). |
+| `opportunities` | Workspace-scoped rows created from matches. Hold `status`, `match_score` and `match_reason` and the decision state, plus the generation-state fields `draft_generation_status`, `draft_generation_started_at` and `draft_generation_token`. |
+| `drafts` | Generated content drafts (one row per platform). |
+| `opportunity_drafts` | Link table between an opportunity and the drafts generated for it. Its existence for an opportunity is what makes later requests return the existing drafts instead of generating again. |
+| `claim_opportunity_draft_generation` | RPC that claims generation for an opportunity and returns a UUID fencing token. Claims older than 600 seconds can be taken over; the previous token can then no longer persist drafts. |
+| `release_opportunity_draft_generation` | RPC that releases a claim held by the caller's own token after a failed attempt. |
+| `persist_opportunity_drafts` | RPC that inserts the drafts and their `opportunity_drafts` links atomically, and only for the caller's current fencing token. |
+
+Generation-state columns on `opportunities`:
+
+| Column | Description |
+|---|---|
+| `draft_generation_status` | Current draft-generation state of the opportunity. |
+| `draft_generation_started_at` | When the current generation claim was taken; used to decide whether a claim is older than 600 seconds. |
+| `draft_generation_token` | UUID fencing token of the request holding the current claim. |
+
+Relationships: an opportunity belongs to a workspace and ties one product to one trend (originating from a `trend_product_matches` row). Accepted opportunities link to zero or more drafts through `opportunity_drafts`. The claim and fencing token guard the window between "no drafts yet" and "drafts persisted".
+
+### Migrations
+
+| Migration | Contents |
+|---|---|
+| `0019_opportunities.sql` | Creates the `opportunities` and `opportunity_drafts` tables, their constraints and row-level security (RLS). |
+| `0020_opportunity_match_details.sql` | Adds the match-score column and its 0–1 constraint. |
+| `0021_persist_opportunity_drafts.sql` | Adds the generation-state fields (`draft_generation_status`, `draft_generation_started_at`, `draft_generation_token`) and the `claim_opportunity_draft_generation`, `release_opportunity_draft_generation` and `persist_opportunity_drafts` RPCs. |
+
+### Fixtures
+
+All fixtures are synthetic, illustrative data and not live database records.
+
+- `fixtures/nlp/opportunity_catalog.json`: synthetic product and trend catalog used as test input.
+- `fixtures/nlp/opportunity_matches.json`: synthetic `trend_product_matches` rows to be synchronized.
+- `fixtures/nlp/opportunity_seed.json`: synthetic seeded `opportunities` records.
+- `fixtures/nlp/opportunity_generated_drafts.json`: synthetic generated drafts for the three platforms.
+
+### Tests
+
+| File | Coverage |
+|---|---|
+| `backend/tests/test_opportunity_routes_api.py` | HTTP behavior of the four endpoints: authentication, workspace scoping, status codes and response shapes. |
+| `backend/tests/test_opportunity_service.py` | Synchronization of matches into opportunities. |
+| `backend/tests/test_brand_profile_service.py` | Loading of the workspace brand profile used before generation. |
+
+Run from the repository root in PowerShell:
+
+```powershell
+$env:PYTHONPATH="backend"
+
+pytest backend\tests\test_opportunity_routes_api.py -q
+pytest backend\tests\test_opportunity_service.py -q
+pytest backend\tests\test_brand_profile_service.py -q
+
+python -m json.tool fixtures\nlp\opportunity_catalog.json > $null
+python -m json.tool fixtures\nlp\opportunity_matches.json > $null
+python -m json.tool fixtures\nlp\opportunity_seed.json > $null
+python -m json.tool fixtures\nlp\opportunity_generated_drafts.json > $null
+```
+
+### Known limitations
+
+- The tests mock the database RPCs and the content-generation agent. They verify how the service and routes behave given RPC results; they do **not** prove database locking, claim takeover timing or atomicity of `persist_opportunity_drafts`.
+- No real PostgreSQL integration test of concurrent generation has been run. That behavior must be verified against a real database before relying on it.
+- No live LLM provider is exercised by the mocked API test suite.
+- Opportunities are never deleted by synchronization, so an opportunity can outlive the match that created it.
+- Rejection is final in this API: there is no endpoint to reopen a rejected or accepted opportunity.
+- Scores come from Day 10 and share its limitations (see "Day 10 — Product Relevance Scoring").
