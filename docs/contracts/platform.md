@@ -793,3 +793,69 @@ partial unique index. The schema change is introduced by
 `0023_negative_sentiment_alert_deduplication.sql`.
 
 Engagement-drop alerts are not included in this implementation.
+
+
+## Platform Security API
+
+### GET /api/v1/workspaces/{workspace_id}/audit-logs
+
+Returns audit events for a workspace the authenticated user belongs to.
+
+Query parameters:
+- `limit`: integer, 1–100; default 50.
+- `offset`: integer, 0 or greater; default 0.
+
+Example request:
+
+```http
+GET /api/v1/workspaces/11111111-1111-4111-8111-111111111111/audit-logs?limit=20&offset=0
+Authorization: Bearer <user_access_token>
+```
+
+Example response:
+
+```json
+{
+  "items": [
+    {
+      "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "workspace_id": "11111111-1111-4111-8111-111111111111",
+      "actor_id": "33333333-3333-4333-8333-333333333333",
+      "action": "draft.approved",
+      "entity_type": "draft",
+      "entity_id": "44444444-4444-4444-8444-444444444444",
+      "details": {
+        "from_status": "awaiting_approval",
+        "to_status": "approved"
+      },
+      "created_at": "2026-12-18T10:00:00+00:00"
+    }
+  ],
+  "limit": 20,
+  "offset": 0,
+  "has_more": false
+}
+```
+
+Errors:
+- `401`: missing or invalid authentication.
+- `403`: user is not a workspace member.
+- `422`: invalid pagination parameters.
+- `503`: workspace membership cannot be verified.
+
+### Rate limiting
+
+API requests exceeding the configured per-process limit receive HTTP 429:
+
+```json
+{
+  "detail": "Rate limit exceeded. Try again later."
+}
+```
+
+The response includes a `Retry-After` header.
+
+Configuration:
+- `RATE_LIMIT_REQUESTS_PER_MINUTE`: default 120; minimum 1; maximum 10000.
+
+The limiter is process-local and does not provide a shared quota across multiple workers.

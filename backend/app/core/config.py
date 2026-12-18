@@ -46,6 +46,8 @@ class Settings(BaseSettings):
     youtube_sync_retry_backoff_seconds: int = Field(default=30, ge=1)
     youtube_sync_retry_backoff_max_seconds: int = Field(default=600, ge=1)
 
+    rate_limit_requests_per_minute: int = Field(default=120, ge=1, le=10000)
+
     @model_validator(mode="after")
     def _check_sync_lease_settings(self) -> "Settings":
         if self.youtube_sync_heartbeat_interval_seconds * 2 > self.youtube_sync_lease_seconds:
