@@ -160,6 +160,99 @@ async def test_partial_write_failure_is_incomplete_and_rerun_recovers():
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("field,value", [("intent_label", "complaint"), ("model_name", "other-model")])
+async def test_conflicting_readback_is_not_counted_as_persisted(field, value):
+    class ConflictingRepository(FakeRepository):
+        def persist_intents(self, records):
+            count = super().persist_intents(records)
+            for row in self.intents:
+                if row["feedback_id"] == "f1":
+                    row[field] = value
+            return count
+
+    report = await FeedbackIntentService(ConflictingRepository(), FakeClassifier()).run(
+        all_workspaces=True
+    )
+
+    assert not report.complete
+    assert report.persisted_count == 1
+    assert report.verified_intent_count == 2
+    assert report.unresolved_feedback_ids == ["f1"]
+    assert [failure["feedback_id"] for failure in report.persistence_failures] == ["f1"]
+    assert "differs" in report.persistence_failures[0]["reason"]
+
+
+@pytest.mark.asyncio
+async def test_concurrent_inventory_changes_are_reported_without_false_orphans():
+    class ChangingRepository(FakeRepository):
+        def persist_intents(self, records):
+            count = super().persist_intents(records)
+            self.feedback = [
+                {**row, "content": "Edited comment"} if row["id"] == "f1" else row
+                for row in self.feedback if row["id"] != "f3"
+            ]
+            self.feedback.append({"id": "f4", "workspace_id": "w2", "content": "New comment"})
+            self.sentiments = [row for row in self.sentiments if row["feedback_id"] != "f3"]
+            self.sentiments.append({"feedback_id": "f4", "language": "en"})
+            self.intents = [row for row in self.intents if row["feedback_id"] != "f3"]
+            self.intents.append({"feedback_id": "f4", "intent_label": "neutral"})
+            return count
+
+    report = await FeedbackIntentService(ChangingRepository(), FakeClassifier()).run(
+        all_workspaces=True
+    )
+
+    assert not report.complete
+    assert report.missing_feedback_ids == ["f3"]
+    assert report.changed_feedback_ids == ["f1"]
+    assert report.new_feedback_ids == ["f4"]
+    assert report.missing_sentiment_ids == ["f3"]
+    assert report.orphan_sentiment_feedback_ids == []
+    assert report.orphan_intent_feedback_ids == []
+
+
+@pytest.mark.asyncio
+async def test_changed_routing_language_is_reported_after_readback():
+    class ChangingLanguageRepository(FakeRepository):
+        def persist_intents(self, records):
+            count = super().persist_intents(records)
+            self.sentiments = [
+                {**row, "language": "hi"} if row["feedback_id"] == "f1" else row
+                for row in self.sentiments
+            ]
+            return count
+
+    report = await FeedbackIntentService(ChangingLanguageRepository(), FakeClassifier()).run(
+        all_workspaces=True, limit=2
+    )
+
+    assert not report.complete
+    assert report.changed_feedback_ids == ["f1"]
+    assert report.new_feedback_ids == []
+
+
+@pytest.mark.asyncio
+async def test_changed_existing_intent_is_reported_without_replacing_it():
+    class ChangingIntentRepository(FakeRepository):
+        def persist_intents(self, records):
+            count = super().persist_intents(records)
+            self.intents = [
+                {**row, "intent_label": "neutral"} if row["feedback_id"] == "f2" else row
+                for row in self.intents
+            ]
+            return count
+
+    repo = ChangingIntentRepository()
+    report = await FeedbackIntentService(repo, FakeClassifier()).run(all_workspaces=True)
+
+    assert not report.complete
+    assert report.changed_existing_intent_ids == ["f2"]
+    assert report.unresolved_feedback_ids == ["f2"]
+    assert report.skipped_existing_count == 1
+    assert next(row for row in repo.intents if row["feedback_id"] == "f2")["intent_label"] == "neutral"
+
+
+@pytest.mark.asyncio
 async def test_one_llm_timeout_keeps_batch_incomplete_and_rerun_retries_only_failed_row():
     repo = FakeRepository()
 

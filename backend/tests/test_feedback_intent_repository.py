@@ -10,8 +10,9 @@ from app.nlp.feedback_intent_repository import (
 
 
 class Query:
-    def __init__(self, source):
+    def __init__(self, source, server_cap=None):
         self.source = source
+        self.server_cap = server_cap
         self.filters = []
         self.order_field = "id"
         self.descending = False
@@ -53,16 +54,19 @@ class Query:
         rows.sort(key=lambda row: row.get(self.order_field), reverse=self.descending)
         if self.page_limit is not None:
             rows = rows[: self.page_limit]
+        if self.server_cap is not None:
+            rows = rows[: self.server_cap]
         return SimpleNamespace(data=rows)
 
 
 class FakeClient:
-    def __init__(self, rows):
+    def __init__(self, rows, *, server_cap=None):
         self.tables = {"feedback": rows}
         self.queries = []
+        self.server_cap = server_cap
 
     def table(self, name):
-        query = Query(self.tables.get(name, []))
+        query = Query(self.tables.get(name, []), self.server_cap)
         self.queries.append((name, query))
         return query
 
@@ -89,17 +93,39 @@ def test_repository_paginates_with_cursor_and_workspace_filter():
     )
 
     assert [row["content"] for row in rows] == [f"feedback-{i}" for i in range(1, 6)]
-    page_queries = [query for name, query in client.queries if name == "feedback"][-3:]
+    page_queries = [query for name, query in client.queries if name == "feedback"][-4:]
     assert [
         next((value for operator, field, value in query.filters if operator == "gt"), None)
         for query in page_queries
-    ] == [None, rows[1]["id"], rows[3]["id"]]
+    ] == [None, rows[1]["id"], rows[3]["id"], rows[4]["id"]]
     assert all(
         ("eq", "workspace_id", "workspace-1") in query.filters for query in page_queries
     )
     assert all(
         ("lte", "id", boundary.upper_id) in query.filters for query in page_queries
     )
+
+
+def test_server_cap_smaller_than_requested_does_not_end_pagination():
+    source = make_rows(7)
+    client = FakeClient(source, server_cap=2)
+    repo = FeedbackIntentRepository(client, page_size=5)
+    boundary = repo.capture_feedback_boundary()
+
+    rows = repo.load_feedback(all_workspaces=True, boundary=boundary)
+
+    assert [row["id"] for row in rows] == [row["id"] for row in source]
+    assert len({row["id"] for row in rows}) == len(source)
+    pages = [query for _, query in client.queries if ("lte", "id", boundary.upper_id) in query.filters]
+    assert [next((value for op, _, value in page.filters if op == "gt"), None) for page in pages] == [
+        None, source[1]["id"], source[3]["id"], source[5]["id"], source[6]["id"]
+    ]
+
+
+def test_server_cap_preserves_total_limit_across_pages():
+    repo = FeedbackIntentRepository(FakeClient(make_rows(7), server_cap=2), page_size=5)
+    rows = repo.load_feedback(all_workspaces=True, limit=3)
+    assert [row["content"] for row in rows] == ["feedback-1", "feedback-2", "feedback-3"]
 
 
 def test_limit_caps_total_selected_rows_across_workspace_filtered_pages():

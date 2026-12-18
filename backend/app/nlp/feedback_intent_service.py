@@ -30,6 +30,10 @@ class BackfillReport:
     missing_intent_ids: list[str] = field(default_factory=list)
     duplicate_sentiment_ids: list[str] = field(default_factory=list)
     duplicate_intent_ids: list[str] = field(default_factory=list)
+    missing_feedback_ids: list[str] = field(default_factory=list)
+    changed_feedback_ids: list[str] = field(default_factory=list)
+    new_feedback_ids: list[str] = field(default_factory=list)
+    changed_existing_intent_ids: list[str] = field(default_factory=list)
     orphan_sentiment_feedback_ids: list[str] = field(default_factory=list)
     orphan_intent_feedback_ids: list[str] = field(default_factory=list)
     unsupported_language_ids: list[str] = field(default_factory=list)
@@ -38,6 +42,25 @@ class BackfillReport:
     selection_limit: int | None = None
     full_dataset_complete: bool | None = None
     complete: bool = False
+
+
+def _by_feedback(rows: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+    """Group result rows by feedback ID, excluding missing references."""
+    grouped: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for row in rows:
+        if row.get("feedback_id") is not None:
+            grouped[str(row["feedback_id"])].append(row)
+    return grouped
+
+
+def _languages(sentiments: dict[str, list[dict[str, Any]]]) -> dict[str, str | None]:
+    """Use the latest sentiment metadata for routing without changing it."""
+    return {
+        feedback_id: max(
+            rows, key=lambda row: (str(row.get("analyzed_at") or ""), str(row.get("id") or ""))
+        ).get("language")
+        for feedback_id, rows in sentiments.items()
+    }
 
 
 class FeedbackIntentService:
@@ -81,36 +104,13 @@ class FeedbackIntentService:
             boundary=boundary,
             limit=limit,
         )
-        inventory = self.repository.load_all_feedback(boundary=boundary)
         sentiments = self.repository.load_sentiment_results()
         existing_intents = self.repository.load_intent_results()
         report = BackfillReport(selected_count=len(selected), selection_limit=limit)
 
-        inventory_ids = {str(row.get("id")) for row in inventory if row.get("id") is not None}
         selected_ids = {str(row.get("id")) for row in selected if row.get("id") is not None}
-        sentiment_by_feedback: dict[str, list[dict[str, Any]]] = defaultdict(list)
-        intent_by_feedback: dict[str, list[dict[str, Any]]] = defaultdict(list)
-        for row in sentiments:
-            key = row.get("feedback_id")
-            if key is not None:
-                sentiment_by_feedback[str(key)].append(row)
-        for row in existing_intents:
-            key = row.get("feedback_id")
-            if key is not None:
-                intent_by_feedback[str(key)].append(row)
-
-        report.orphan_sentiment_feedback_ids = sorted(
-            [key for key in sentiment_by_feedback if key not in inventory_ids]
-            + (["<missing>"] if any(row.get("feedback_id") is None for row in sentiments) else [])
-        )
-        report.orphan_intent_feedback_ids = sorted(
-            [key for key in intent_by_feedback if key not in inventory_ids]
-            + (
-                ["<missing>"]
-                if any(row.get("feedback_id") is None for row in existing_intents)
-                else []
-            )
-        )
+        sentiment_by_feedback = _by_feedback(sentiments)
+        intent_by_feedback = _by_feedback(existing_intents)
         report.duplicate_sentiment_ids = sorted(
             key for key in selected_ids if len(sentiment_by_feedback.get(key, [])) > 1
         )
@@ -118,11 +118,7 @@ class FeedbackIntentService:
             key for key in selected_ids if len(intent_by_feedback.get(key, [])) > 1
         )
 
-        language_by_feedback: dict[str, str | None] = {}
-        for feedback_id, rows in sentiment_by_feedback.items():
-            # Duplicate sentiment rows remain untouched; newest metadata is used only for routing.
-            latest = max(rows, key=lambda row: str(row.get("analyzed_at") or ""))
-            language_by_feedback[feedback_id] = latest.get("language")
+        language_by_feedback = _languages(sentiment_by_feedback)
 
         to_classify: list[dict[str, Any]] = []
         for row in selected:
@@ -168,7 +164,7 @@ class FeedbackIntentService:
             )
 
         semaphore = asyncio.Semaphore(self.max_concurrency)
-        write_attempt_ids: set[str] = set()
+        expected_writes: dict[str, tuple[str, str]] = {}
         write_error_by_id: dict[str, str] = {}
 
         async def classify_one(row: Mapping[str, Any]) -> tuple[str, Any]:
@@ -195,7 +191,10 @@ class FeedbackIntentService:
                 })
             if records:
                 report.classified_count += len(records)
-                write_attempt_ids.update(record["feedback_id"] for record in records)
+                expected_writes.update(
+                    (record["feedback_id"], (record["intent_label"], record["model_name"]))
+                    for record in records
+                )
                 try:
                     self.repository.persist_intents(records)
                 except RuntimeError as exc:
@@ -203,44 +202,94 @@ class FeedbackIntentService:
                         (record["feedback_id"], str(exc)) for record in records
                     )
 
-        # Read actual stored rows after writes, regardless of reported write counts.
+        # These reads are separate queries, not a transaction snapshot. Reading
+        # inventory last reduces false orphan reports for newly created parents.
         after_intents = self.repository.load_intent_results()
-        after_by_feedback: dict[str, list[dict[str, Any]]] = defaultdict(list)
-        for row in after_intents:
-            if row.get("feedback_id") is not None:
-                after_by_feedback[str(row["feedback_id"])].append(row)
+        after_sentiments = self.repository.load_sentiment_results()
+        inventory = self.repository.load_all_feedback()
+        inventory_by_id = {str(row["id"]): row for row in inventory if row.get("id") is not None}
+        after_by_feedback = _by_feedback(after_intents)
+        after_sentiment_by_feedback = _by_feedback(after_sentiments)
+        after_languages = _languages(after_sentiment_by_feedback)
+        report.missing_feedback_ids = sorted(selected_ids - inventory_by_id.keys())
+        report.changed_feedback_ids = sorted(
+            str(row["id"])
+            for row in selected
+            if row.get("id") is not None
+            and (current := inventory_by_id.get(str(row["id"]))) is not None
+            and (
+                any(row.get(key) != current.get(key) for key in ("content", "workspace_id"))
+                or language_by_feedback.get(str(row["id"])) != after_languages.get(str(row["id"]))
+            )
+        )
+        if limit is None:
+            current_scope_ids = {
+                key for key, row in inventory_by_id.items()
+                if all_workspaces or row.get("workspace_id") == workspace_id
+            }
+            report.new_feedback_ids = sorted(current_scope_ids - selected_ids)
+        report.orphan_sentiment_feedback_ids = sorted(
+            [key for key in after_sentiment_by_feedback if key not in inventory_by_id]
+            + (["<missing>"] if any(row.get("feedback_id") is None for row in after_sentiments) else [])
+        )
+        report.orphan_intent_feedback_ids = sorted(
+            [key for key in after_by_feedback if key not in inventory_by_id]
+            + (["<missing>"] if any(row.get("feedback_id") is None for row in after_intents) else [])
+        )
+        report.duplicate_sentiment_ids = sorted(
+            key for key in selected_ids if len(after_sentiment_by_feedback.get(key, [])) > 1
+        )
         report.duplicate_intent_ids = sorted(
             key for key in selected_ids if len(after_by_feedback.get(key, [])) > 1
         )
         report.missing_intent_ids = sorted(
             key for key in selected_ids if len(after_by_feedback.get(key, [])) == 0
         )
-        report.verified_intent_count = sum(
-            len(after_by_feedback.get(key, [])) == 1 for key in selected_ids
+        intent_fields = ("id", "intent_label", "model_name", "classified_at")
+        report.changed_existing_intent_ids = sorted(
+            key for key in selected_ids
+            if len(before := intent_by_feedback.get(key, [])) == 1
+            and len(after := after_by_feedback.get(key, [])) == 1
+            and any(before[0].get(field) != after[0].get(field) for field in intent_fields)
         )
-        report.persisted_count = sum(
-            len(after_by_feedback.get(key, [])) == 1 for key in write_attempt_ids
+        matching_writes = {
+            key for key, expected in expected_writes.items()
+            if len(rows := after_by_feedback.get(key, [])) == 1
+            and (rows[0].get("intent_label"), rows[0].get("model_name")) == expected
+        }
+        report.persisted_count = len(matching_writes)
+        report.verified_intent_count = sum(
+            len(after_by_feedback.get(key, [])) == 1
+            and (key not in expected_writes or key in matching_writes)
+            for key in selected_ids
         )
         report.persistence_failures = [
             {
                 "feedback_id": feedback_id,
                 "reason": write_error_by_id.get(
                     feedback_id,
-                    "intent result was not uniquely present after read-back",
+                    "stored intent is missing, duplicated, or differs from the expected label or model",
                 ),
             }
-            for feedback_id in sorted(write_attempt_ids)
-            if len(after_by_feedback.get(feedback_id, [])) != 1
+            for feedback_id in sorted(expected_writes)
+            if feedback_id not in matching_writes
         ]
         report.missing_sentiment_ids = sorted(
-            key for key in selected_ids if not sentiment_by_feedback.get(key)
+            key for key in selected_ids if not after_sentiment_by_feedback.get(key)
         )
         report.unresolved_feedback_ids = sorted(
             set(report.unresolved_feedback_ids) | set(report.missing_intent_ids)
+            | (set(expected_writes) - matching_writes)
+            | set(report.missing_feedback_ids) | set(report.changed_feedback_ids)
+            | set(report.changed_existing_intent_ids)
         )
         report.complete = not any((
             report.missing_sentiment_ids,
             report.missing_intent_ids,
+            report.missing_feedback_ids,
+            report.changed_feedback_ids,
+            report.new_feedback_ids,
+            report.changed_existing_intent_ids,
             report.duplicate_intent_ids,
             report.orphan_sentiment_feedback_ids,
             report.orphan_intent_feedback_ids,

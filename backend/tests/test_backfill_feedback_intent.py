@@ -56,6 +56,10 @@ async def test_cli_reports_pilot_completion_without_claiming_full_completion(mon
         unresolved_feedback_ids=[],
         missing_sentiment_ids=[],
         missing_intent_ids=[],
+        missing_feedback_ids=[],
+        changed_feedback_ids=[],
+        new_feedback_ids=[],
+        changed_existing_intent_ids=[],
         duplicate_sentiment_ids=[],
         duplicate_intent_ids=[],
         orphan_sentiment_feedback_ids=[],
@@ -103,6 +107,7 @@ async def test_cli_reports_pilot_completion_without_claiming_full_completion(mon
     assert exit_code == 0
     assert "Pilot completion: complete" in output
     assert "Full-dataset completion: not verified" in output
+    assert "separate reads" in output
 
 
 def test_cli_rejects_invalid_workspace_uuid_and_batch_over_repository_limit():
