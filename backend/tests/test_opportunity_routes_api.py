@@ -447,7 +447,16 @@ def _install_auth(app: FastAPI) -> None:
 
 
 @pytest.fixture()
-def db(monkeypatch: pytest.MonkeyPatch) -> FakeSupabase:
+def graph_starter(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
+    from app.agents import content_graph
+
+    starter = AsyncMock(return_value={})
+    monkeypatch.setattr(content_graph, "start_content_graph", starter)
+    return starter
+
+
+@pytest.fixture()
+def db(monkeypatch: pytest.MonkeyPatch, graph_starter: AsyncMock) -> FakeSupabase:
     fake = FakeSupabase()
     fake.seed("workspaces", list(CATALOG["workspaces"].values()))
     fake.seed("products", list(CATALOG["products"].values()))
@@ -761,7 +770,7 @@ class TestDraftGeneration:
         assert db.rpc_calls == []
 
     def test_generation_persists_instagram_youtube_and_linkedin_drafts(
-        self, client, db, agent, agent_output
+        self, client, db, agent, agent_output, graph_starter
     ):
         seed_opportunities(db, "accepted")
 
@@ -790,6 +799,38 @@ class TestDraftGeneration:
             assert response_by_platform[platform]["id"] == draft["id"]
             assert response_by_platform[platform]["status"] == "draft"
             assert response_by_platform[platform]["content"] == json.loads(draft["content"])
+
+        assert len(graph_starter.await_args_list) == 3
+        graph_calls = {
+            call.kwargs["platform"]: call.kwargs
+            for call in graph_starter.await_args_list
+        }
+        for platform, draft in stored.items():
+            graph_call = graph_calls[platform]
+            assert graph_call["draft_id"] == UUID(draft["id"])
+            assert graph_call["workspace_id"] == UUID(ALPHA)
+            assert graph_call["seed_drafts"] == {
+                platform: json.loads(draft["content"])
+            }
+
+    def test_partial_checkpoint_creation_recovers_from_saved_drafts(
+        self, client, db, agent, graph_starter
+    ):
+        seed_opportunities(db, "accepted")
+        graph_starter.side_effect = [None, RuntimeError("checkpoint unavailable"), None, None, None]
+
+        first = client.post(url(ALPHA, ACCEPTED_ID, "generate-drafts"))
+        assert first.status_code == 503
+        assert "Drafts are saved" in first.json()["detail"]
+        assert len(db.rows("drafts")) == 3
+        agent.assert_awaited_once()
+
+        retry = client.post(url(ALPHA, ACCEPTED_ID, "generate-drafts"))
+        assert retry.status_code == 200
+        assert retry.json()["generated"] is False
+        assert len(retry.json()["drafts"]) == 3
+        assert agent.await_count == 1
+        assert len(graph_starter.await_args_list) == 5
 
     def test_generated_drafts_use_existing_drafts_table_shape_and_lifecycle(
         self, client, db, agent

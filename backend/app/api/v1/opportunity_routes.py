@@ -298,7 +298,10 @@ def _load_one(
 
 
 def _load_generation_context(
-    workspace_id: UUID, opportunity_id: UUID
+    workspace_id: UUID,
+    opportunity_id: UUID,
+    *,
+    include_context_for_existing: bool = False,
 ) -> tuple[list[OpportunityDraftResponse], _GenerationContext | None]:
     """Return linked drafts if any exist, otherwise what generation needs."""
     client = get_supabase_client()
@@ -314,7 +317,7 @@ def _load_generation_context(
         )
 
     linked = _load_linked_drafts(client, workspace_id, opportunity_id)
-    if linked:
+    if linked and not include_context_for_existing:
         return linked, None
 
     product = _load_one(
@@ -328,7 +331,7 @@ def _load_generation_context(
         )
 
     brand_profile = build_brand_profile(client, workspace_id, product)
-    return [], _GenerationContext(opportunity, product, trend, brand_profile)
+    return linked, _GenerationContext(opportunity, product, trend, brand_profile)
 
 
 def _build_generation_request(context: _GenerationContext) -> ContentGenerationRequest:
@@ -488,6 +491,30 @@ def _drafts_response(
     )
 
 
+async def _initialize_draft_review_checkpoints(
+    workspace_id: UUID,
+    request: ContentGenerationRequest,
+    drafts: list[OpportunityDraftResponse],
+) -> None:
+    """Create or recover one review checkpoint for each persisted platform draft."""
+    from app.agents.content_graph import start_content_graph
+
+    for draft in drafts:
+        if draft.status not in {"draft", "awaiting_approval"}:
+            continue
+        if draft.platform not in {"instagram", "youtube", "linkedin"}:
+            raise ValueError("Persisted draft has an unsupported platform.")
+        if not isinstance(draft.content, dict):
+            raise TypeError("Persisted draft content is not a JSON object.")
+        await start_content_graph(
+            workspace_id=workspace_id,
+            draft_id=draft.id,
+            request=request,
+            platform=draft.platform,
+            seed_drafts={draft.platform: draft.content},
+        )
+
+
 # --- Routes ----------------------------------------------------------------
 
 
@@ -574,6 +601,32 @@ async def generate_opportunity_drafts(
         raise _database_unavailable("Opportunity data could not be loaded.") from exc
 
     if context is None:
+        try:
+            _, context = await run_in_threadpool(
+                _load_generation_context,
+                workspace_id,
+                opportunity_id,
+                include_context_for_existing=True,
+            )
+        except BrandProfileError as exc:
+            _log_degraded("Brand profile preparation", exc, workspace_id)
+            raise _database_unavailable(
+                "Existing drafts are saved, but review setup could not be prepared. Retry this request."
+            ) from exc
+        except _DATABASE_ERRORS as exc:
+            _log_degraded("Draft review context load", exc, workspace_id)
+            raise _database_unavailable(
+                "Existing drafts are saved, but review setup could not be prepared. Retry this request."
+            ) from exc
+        try:
+            await _initialize_draft_review_checkpoints(
+                workspace_id, _build_generation_request(context), existing
+            )
+        except Exception as exc:
+            _log_degraded("Draft review checkpoint recovery", exc, workspace_id)
+            raise _database_unavailable(
+                "Drafts are saved, but review checkpoints are not ready. Retry this request."
+            ) from exc
         return _drafts_response(workspace_id, opportunity_id, existing, generated=False)
 
     try:
@@ -595,6 +648,23 @@ async def generate_opportunity_drafts(
             raise _database_unavailable("Opportunity data could not be loaded.") from exc
 
         if linked:
+            try:
+                _, linked_context = await run_in_threadpool(
+                    _load_generation_context,
+                    workspace_id,
+                    opportunity_id,
+                    include_context_for_existing=True,
+                )
+                await _initialize_draft_review_checkpoints(
+                    workspace_id,
+                    _build_generation_request(linked_context),
+                    linked,
+                )
+            except Exception as exc:
+                _log_degraded("Draft review checkpoint recovery", exc, workspace_id)
+                raise _database_unavailable(
+                    "Drafts are saved, but review checkpoints are not ready. Retry this request."
+                ) from exc
             return _drafts_response(workspace_id, opportunity_id, linked, generated=False)
 
         raise HTTPException(
@@ -631,6 +701,16 @@ async def generate_opportunity_drafts(
         except _DATABASE_ERRORS as exc:
             _log_degraded("Draft persistence", exc, workspace_id)
             raise _database_unavailable("Drafts could not be saved.") from exc
+
+        try:
+            await _initialize_draft_review_checkpoints(
+                workspace_id, _build_generation_request(context), drafts
+            )
+        except Exception as exc:
+            _log_degraded("Draft review checkpoint creation", exc, workspace_id)
+            raise _database_unavailable(
+                "Drafts are saved, but review checkpoints are not ready. Retry this request."
+            ) from exc
 
         completed = True
     finally:
