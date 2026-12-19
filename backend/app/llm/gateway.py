@@ -114,11 +114,9 @@ async def generate(
         }
 
 
-        except LLMTokenLimitError:
+    except LLMTokenLimitError:
         raise
-
-        except Exception as exc:
-
+    except Exception as exc:
         if not fallback_to_local or not settings.ollama_fallback_enabled:
             raise
 
