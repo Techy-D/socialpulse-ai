@@ -22,6 +22,18 @@ class Settings(BaseSettings):
 
     gemini_api_key: str = ""
     image_analysis_mode: str = "mock"
+    # Image generation providers.
+    image_generation_providers: str = "huggingface"
+    image_generation_timeout_seconds: int = Field(default=60, ge=1, le=300)
+
+    hf_api_token: str = ""
+    hf_image_model: str = "black-forest-labs/FLUX.1-schnell"
+    hf_image_api_url: str = "https://router.huggingface.co/hf-inference/models"
+
+    azure_openai_endpoint: str = ""
+    azure_openai_api_key: str = ""
+    azure_openai_api_version: str = "2025-04-01-preview"
+    azure_openai_image_deployment: str = ""
     groq_api_key: str = ""
     openrouter_api_key: str = ""
     # Maximum completion tokens allowed for a single cloud generation request.

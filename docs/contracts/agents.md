@@ -538,3 +538,162 @@ ignored; it never stops an analysis. Bump `PROMPT_VERSION` when the prompt or sc
 * Each call costs model quota. Per-request completion limits are enforced by the gateway (see
   "Completion Token Limit"). Rate limits and workspace budgets are added with the platform
   security work (Day 12) and agent cost controls (Day 12).
+<!-- Append to docs/contracts/agents.md:  cat docs/contracts/agents_image_generation_section.md >> docs/contracts/agents.md -->
+
+## Image generation (Day 10)
+
+Turns a draft into an image through one function call. Several providers can be configured;
+the first that works wins. Status: **Should** (first item cut if the schedule slips).
+
+### Function: generate_image_for_draft()
+
+Location: `backend/app/images/generation.py`
+
+```python
+result = await generate_image_for_draft(
+    draft,                      # {"platform": "instagram", "content": "..."}
+    trend_keyword="minimal jewellery",   # optional
+    product_name=None,                   # optional
+    style="photo",                       # photo | illustration | flat_design | minimal
+    seed=None,                           # optional non-negative integer
+    generator=None,                      # defaults to the providers in .env
+)
+result.image.data      # validated JPEG/PNG/WebP bytes (for Day 11: resize, then upload)
+result.summary()       # plain data, no bytes (below)
+```
+
+For a stored draft: `generate_image_for_draft_id(client, workspace_id, draft_id, ...)` in
+`backend/app/services/image_generation.py` loads the draft (and its trend keyword) scoped to the
+workspace and calls the function above. Raises `LookupError` if the draft is not in that workspace.
+
+There is no HTTP endpoint yet: it comes with Day 11, when the image can be stored in Supabase
+Storage instead of being sent in a response.
+
+### Result summary
+
+```json
+{
+  "ai_generated": false,
+  "provider": "placeholder",
+  "model": "solid-colour",
+  "prompt_version": "v1",
+  "request": {
+    "prompt": "Handmade silver earrings for everyday style Handmade. Theme: minimal jewellery. realistic photograph, soft natural light, shallow depth of field. vertical 4:5 composition for a social media feed. no text, no letters, no logos, no watermark, no recognisable real people.",
+    "width": 1024,
+    "height": 1280,
+    "platform": "instagram",
+    "style": "photo",
+    "seed": 42,
+    "prompt_version": "v1"
+  },
+  "image": {
+    "format": "png",
+    "mime_type": "image/png",
+    "width": 1024,
+    "height": 1280,
+    "aspect_ratio": 0.8,
+    "size_bytes": 5672,
+    "sha256": "cc61eb7eed178be3f6e6abcd0a0d6f20e438181403ed01a009ac9e51df92dea0"
+  },
+  "attempts": [
+    {
+      "provider": "huggingface",
+      "model": "black-forest-labs/FLUX.1-schnell",
+      "attempt": 1,
+      "outcome": "rate_limited",
+      "retry_in": 2.0
+    },
+    {
+      "provider": "huggingface",
+      "model": "black-forest-labs/FLUX.1-schnell",
+      "attempt": 2,
+      "outcome": "rate_limited",
+      "retry_in": 4.0
+    },
+    {
+      "provider": "huggingface",
+      "model": "black-forest-labs/FLUX.1-schnell",
+      "attempt": 3,
+      "outcome": "rate_limited",
+      "retry_in": null
+    },
+    {
+      "provider": "placeholder",
+      "model": "solid-colour",
+      "attempt": 1,
+      "outcome": "ok",
+      "retry_in": null
+    }
+  ]
+}
+```
+
+`ai_generated` is false for the `placeholder` provider (a plain coloured image used for demos,
+offline work and as a last resort). Show an "AI-generated" label wherever `ai_generated` is true.
+
+### Prompt builder
+
+`backend/app/images/prompting.py`, `build_image_request(draft, ...)`. The prompt is the draft's
+text (links, @mentions, hashtag marks, emoji and control characters removed, cut to 280
+characters) plus fixed wording: a style, a platform framing and
+`no text, no letters, no logos, no watermark, no recognisable real people`. Whole prompt at most
+700 characters. A small block list refuses clearly unsuitable content before any provider is called.
+
+| Platform | Size asked from the model | Final size |
+|---|---|---|
+| instagram | 1024x1280 (4:5) | set by the Day 11 pipeline |
+| youtube | 1280x720 (16:9) | set by the Day 11 pipeline |
+| linkedin | 1216x640 | set by the Day 11 pipeline |
+
+### Providers and fallbacks
+
+| Provider | Config name | Notes |
+|---|---|---|
+| Hugging Face FLUX | `huggingface` | Default model `black-forest-labs/FLUX.1-schnell`, 4 steps |
+| Azure OpenAI images | `azure` | Optional. Needs a deployment that returns base64 data |
+| Placeholder | `placeholder` | Not AI. Always works. Only used if listed |
+
+Order comes from `IMAGE_GENERATION_PROVIDERS` (comma separated). A listed provider without
+credentials is left out.
+
+Rules:
+* Temporary problems (`rate_limited`, `model_loading`, `unavailable`, `timeout`, `network_error`)
+  are retried up to 3 times with waits of 2 s, 4 s (or the provider's `Retry-After`, at most 30 s),
+  then the next provider is tried. Total time is capped at 120 s.
+* `provider_auth`, `quota_exceeded`, `model_not_found`, `bad_request`, `invalid_response`,
+  `unsupported_response` and `invalid_image` skip to the next provider.
+* **`prompt_rejected` (a content-policy refusal) stops everything.** It is never retried on another
+  provider.
+* Every returned image is validated as a real JPEG, PNG or WebP (`app/images/inspection.py`).
+
+### Errors (`ImageGenerationError`)
+
+| `code` | Meaning |
+|---|---|
+| `empty_prompt` | The draft has no usable text |
+| `prompt_rejected` | Refused by the block list or by a provider's content policy |
+| `no_provider_configured` | Nothing in `IMAGE_GENERATION_PROVIDERS` has credentials |
+| `all_providers_failed` | Every provider failed. `attempts` lists what happened |
+| (others above) | Seen inside `attempts` |
+
+`ValueError` is raised for an unsupported platform, an unknown style or a bad seed.
+Messages are generic and safe to show. Provider responses, prompts and keys are never logged.
+
+### Configuration
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `IMAGE_GENERATION_PROVIDERS` | `huggingface` | Order of providers |
+| `IMAGE_GENERATION_TIMEOUT_SECONDS` | `60` | Per provider call |
+| `HF_API_TOKEN` | empty | Hugging Face token |
+| `HF_IMAGE_MODEL` | `black-forest-labs/FLUX.1-schnell` | |
+| `HF_IMAGE_API_URL` | `https://router.huggingface.co/hf-inference/models` | |
+| `AZURE_OPENAI_ENDPOINT`, `AZURE_OPENAI_API_KEY`, `AZURE_OPENAI_IMAGE_DEPLOYMENT`, `AZURE_OPENAI_API_VERSION` | empty | Optional Azure |
+
+### Known gaps
+
+* The Hugging Face and Azure request formats follow the providers' documented image APIs but have
+  not been called from this code base in the test suite. Run `scripts/try_image_generation.py --live`
+  once with a real token before the demo.
+* Generated images are not stored or cached yet (Day 11 and the Day 13 demo cache).
+* No cost limits yet (Day 12, agent cost controls).
