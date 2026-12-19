@@ -1,0 +1,45 @@
+{
+  "request": {
+    "workspace_id": "11111111-1111-1111-1111-111111111111",
+    "draft_id": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+    "provider": "fake",
+    "request": {
+      "brand_profile": {
+        "brand_name": "Vivid Artworks",
+        "industry": "Handmade jewellery",
+        "tone": "Warm and creative",
+        "target_audience": "Design-conscious shoppers",
+        "keywords": ["handmade", "craft"],
+        "forbidden_claims": ["guaranteed cure"]
+      },
+      "topic": "Handmade jewellery",
+      "user_request": "Highlight the care behind each piece.",
+      "trend_insights": [],
+      "performance_insights": []
+    }
+  },
+  "persisted_draft": {
+    "id": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+    "platform": "instagram",
+    "content": {
+      "caption": "Handmade style",
+      "hashtags": ["#craft"],
+      "call_to_action": "Explore"
+    }
+  },
+  "review_interrupt": {
+    "stage": "human_review",
+    "workspace_id": "11111111-1111-1111-1111-111111111111",
+    "draft_id": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+    "drafts": {
+      "instagram": {
+        "caption": "Handmade style",
+        "hashtags": ["#craft"],
+        "call_to_action": "Explore"
+      }
+    },
+    "checks": {"passed": true, "platforms": ["instagram"]}
+  },
+  "resume": {"decision": "approved"},
+  "response": {"outcome": "approved", "graph_resume_status": "completed"}
+}

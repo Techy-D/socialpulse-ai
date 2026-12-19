@@ -75,6 +75,7 @@ class Settings(BaseSettings):
     ollama_base_url: str = "http://localhost:11434"
     ollama_model: str = "phi3:latest"
     ollama_fallback_enabled: bool = True
+    langgraph_checkpoint_path: str = "./data/langgraph-checkpoints/checkpoints.sqlite"
 
 
 settings = Settings()

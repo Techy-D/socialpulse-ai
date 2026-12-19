@@ -114,10 +114,22 @@ pytest tests/test_image_prompting.py tests/test_image_generation_providers.py ^
 
 No automated test should require a live image-generation provider or real storage credentials. Provider and storage calls should be mocked in tests.
 
+## Day 6 — Checkpointed content review graph
+
+The existing opportunity `generate-drafts` API calls the existing content-generation agent once and persists its three platform-specific rows through `persist_opportunity_drafts`. It then calls `app.agents.content_graph.start_content_graph()` once per persisted row, using the returned draft UUID as the checkpoint identity and seeding the graph with that row's platform and stored content. The graph validates/normalizes the platform-specific schema, checks brand forbidden-claim phrases, and interrupts at human review. This avoids additional LLM calls and keeps one-to-one draft/checkpoint mapping. `resume_content_graph()` resumes only after the existing draft-transition RPC confirms the requested terminal status.
+
+Checkpoints use `AsyncSqliteSaver` at `LANGGRAPH_CHECKPOINT_PATH` (default `./data/langgraph-checkpoints/checkpoints.sqlite`). The stable thread ID is `content-draft:<persisted draft UUID>`. The transition API verifies the RPC result's workspace, draft, and status before resuming. Rejection terminates the graph. The graph does not publish or persist draft records.
+
+The transition response includes `graph_resume_status`. If approval/rejection committed but graph resume failed, it returns `pending` without implying rollback. The same actor can retry the same transition request; after a duplicate-transition conflict, the handler verifies the current draft row and latest matching audit entry, then resumes the graph. Completed checkpoints are idempotent. If checkpoint creation fails after draft persistence, retry the existing generate-drafts request; existing rows are reused and are not regenerated.
+
+The SQLite file must live on a durable persistent volume. The default `data/langgraph-checkpoints/` directory is Git-ignored; if `LANGGRAPH_CHECKPOINT_PATH` points inside the repository, keep it under that directory. Ephemeral disks lose checkpoints on restart. Same-thread graph calls are serialized within one runtime; multiple processes still require external coordination or a single-writer deployment strategy. SQLite is not a multi-instance shared database unless all instances use a correctly shared filesystem with SQLite locking guarantees.
+
+Run `pytest backend/tests/test_content_graph.py backend/tests/test_draft_transitions_api.py` for pause/resume and approval integration coverage. Tests use a fake content agent and temporary SQLite files.
+
 ## Known gaps
 
 - No complete draft management API yet (save, edit, regenerate, version, compare and delete).
-- No LangGraph content graph or compliance checker in the repository yet.
+- The LangGraph content graph checks only exact configured forbidden-claim phrases and is not a comprehensive compliance checker.
 - The vision route has no fallback provider (by design, see the contract).
 - Image analysis has not been run against the live Gemini API in the test suite; do one manual check with a real key before the demo.
 - Image-generation provider request formats need a live check with valid credentials.

@@ -1,6 +1,36 @@
 
 # SocialPulse AI — Agents Module Contract
 
+## Day 6 — Checkpointed content graph
+
+The existing `POST /api/v1/workspaces/{workspace_id}/opportunities/{opportunity_id}/generate-drafts` flow generates the Instagram, YouTube, and LinkedIn outputs once and persists them through the existing `persist_opportunity_drafts` RPC. It then starts one graph checkpoint per persisted draft row, passing that row's ID, platform, and saved content. The graph validates/normalizes the existing platform-specific schema output and runs the configured forbidden-claim check before interrupting for review. It does not create additional draft rows or regenerate content during this integration.
+
+`start_content_graph()` remains available to authorized backend workflows. Without seeded persisted content it invokes the existing `generate_content_drafts()` agent; when called by the opportunity route it validates and uses the already persisted platform content.
+
+```python
+result = await start_content_graph(
+    workspace_id=workspace_id,
+    draft_id=draft_id,
+    request=content_generation_request,
+    provider="cloud",
+)
+# result is the paused graph state containing `adapted` and `checks`.
+```
+
+Checkpoint storage uses SQLite at `LANGGRAPH_CHECKPOINT_PATH`, defaulting to `./data/langgraph-checkpoints/checkpoints.sqlite`. The stable thread identifier is `content-draft:<persisted draft UUID>`; each platform row has its own thread, with no synthetic parent ID. The review interrupt includes only that row's platform content. The default runtime directory is ignored by Git. If overriding the path to a location inside the repository, keep it under `data/langgraph-checkpoints/`; preferably configure an external durable volume. Ephemeral or unshared filesystems cannot support reliable resume across restarts or workers.
+
+Review decisions remain in the existing approval lifecycle. The caller uses `POST /api/v1/workspaces/{workspace_id}/drafts/{draft_id}/transitions` with `to_status` set to `approved` or `rejected`. After the atomic transition RPC succeeds and its returned workspace ID, draft ID, and status match the request, the handler resumes the matching checkpoint using the server-confirmed status. Client input cannot provide an approval boolean. A rejection ends the graph. No migration or second approval table is used.
+
+The response adds `graph_resume_status`: `completed` means a matching checkpoint resumed (or was already complete), `pending` means the approval is committed but checkpoint resume failed, and `not_applicable` means no graph checkpoint exists (for example, a legacy draft). A `pending` response is not a rollback. Retry the same transition request as the same actor. If the database rejects the duplicate terminal transition, the handler verifies the current draft status and the latest matching `audit_logs` entry scoped by workspace, draft, action, and actor before retrying the graph. A completed checkpoint returns its stored outcome without rerunning graph nodes.
+
+If draft persistence succeeds but checkpoint creation fails, the generate-drafts endpoint reports that the drafts are saved and review setup is pending. Retrying that existing endpoint reads the persisted platform rows and retries checkpoint creation without calling the content-generation agent again.
+
+```json
+{"workspace_id":"11111111-1111-1111-1111-111111111111","draft_id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa","provider":"cloud","request":{"brand_profile":{"brand_name":"Vivid Artworks"},"topic":"handmade jewellery"}}
+```
+
+The interruption contains `stage: "human_review"`, draft and workspace IDs, the persisted draft's platform content, and content-check results. Resume returns the same state plus `outcome: "approved"` or `"rejected"`. Resume rejects mismatched or non-paused checkpoints. The graph does not publish content or save drafts to Supabase.
+
 ## Purpose
 The LLM gateway provides a common interface for generating AI responses.
 It routes requests through configured providers and handles retries and fallbacks.
