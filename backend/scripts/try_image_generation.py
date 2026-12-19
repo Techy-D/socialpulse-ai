@@ -18,9 +18,9 @@ from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from app.images.errors import ImageGenerationError  # noqa: E402
-from app.images.generation import build_generator_from_settings, generate_image_for_draft  # noqa: E402
-from app.images.prompting import STYLES  # noqa: E402
+from app.images.errors import ImageGenerationError
+from app.images.generation import build_generator_from_settings, generate_image_for_draft
+from app.images.prompting import STYLES
 
 SAMPLE = "Handmade silver earrings for everyday style. Light, simple and made to last."
 
