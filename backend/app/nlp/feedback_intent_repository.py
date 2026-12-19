@@ -121,8 +121,8 @@ class FeedbackIntentRepository:
             rows.extend(page)
             if max_rows is not None and len(rows) >= max_rows:
                 return rows
-            if len(page) < self.page_size:
-                return rows
+            # The server may cap a response below the requested limit. Only an
+            # empty page (or the caller's total limit) establishes exhaustion.
             cursor = page_ids[-1]
 
     def load_feedback(

@@ -104,6 +104,7 @@ async def _run(args: argparse.Namespace) -> int:
     print(f"Existing intent rows skipped: {report.skipped_existing_count}")
     print(f"Intent rows reported persisted: {report.persisted_count}")
     print(f"Intent rows verified after read-back: {report.verified_intent_count}")
+    print("Verification uses separate reads and cannot guarantee a transaction snapshot.")
     if report.selection_limit is None:
         print(f"Completion: {'complete' if report.complete else 'incomplete'}")
     else:
@@ -116,6 +117,10 @@ async def _run(args: argparse.Namespace) -> int:
         ("unresolved_feedback_ids", "Unresolved feedback IDs"),
         ("missing_sentiment_ids", "Missing sentiment result IDs"),
         ("missing_intent_ids", "Missing intent result IDs"),
+        ("missing_feedback_ids", "Feedback IDs absent during verification"),
+        ("changed_feedback_ids", "Feedback IDs changed during processing"),
+        ("new_feedback_ids", "Feedback IDs added to scope during processing"),
+        ("changed_existing_intent_ids", "Feedback IDs with changed existing intents"),
         ("duplicate_sentiment_ids", "Feedback IDs with duplicate sentiment results"),
         ("duplicate_intent_ids", "Feedback IDs with duplicate intent results"),
         ("orphan_sentiment_feedback_ids", "Orphan sentiment feedback IDs"),
