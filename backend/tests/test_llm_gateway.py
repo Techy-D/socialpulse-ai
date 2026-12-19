@@ -450,6 +450,7 @@ async def test_provider_error_still_falls_back_to_local(monkeypatch):
         MESSAGES,
         task="fallback-test",
         response_model=_Answer,
+        timeout_seconds=600,
     )
 
 
@@ -512,8 +513,31 @@ async def test_ollama_provider_delegates_to_local_and_skips_cloud(monkeypatch):
     )
 
     assert result["provider"] == "ollama"
-    local.assert_awaited_once_with(MESSAGES, task="local-test", response_model=_Answer)
+    local.assert_awaited_once_with(
+        MESSAGES,
+        task="local-test",
+        response_model=_Answer,
+        timeout_seconds=600,
+    )
     acompletion.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_custom_local_timeout_is_forwarded_to_provider(monkeypatch):
+    local = _install_local(monkeypatch)
+
+    await gateway.generate(
+        MESSAGES,
+        provider="ollama",
+        local_timeout_seconds=37,
+    )
+
+    local.assert_awaited_once_with(
+        MESSAGES,
+        task="general",
+        response_model=None,
+        timeout_seconds=37,
+    )
 
 
 @pytest.mark.asyncio
