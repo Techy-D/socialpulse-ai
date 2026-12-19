@@ -1,27 +1,24 @@
 # Agents & Content module
 
 Steward: SSB. Day 9 block (vision analysis) taken over by MAV.
-This note did not exist before Day 9. It describes what the repository contains; update it at the
-end of each block.
+This note describes what the repository contains; update it at the end of each block.
 
 ## Purpose
 
-Shared LLM access (cloud with fallbacks, local fallback), versioned prompts, schema-checked
-outputs, and the agents built on them: captions, multi-platform drafts, strategy explanations and
-(Day 9) image analysis.
+Shared LLM access (cloud with fallbacks, local fallback), versioned prompts, schema-checked outputs, and the agents built on them: captions, multi-platform drafts, strategy explanations, image analysis, image generation, and image processing.
 
 ## Data flow
 
 1. An agent builds messages from a versioned prompt (`backend/app/llm/prompts/v1/*.txt`).
-2. `generate()` (`backend/app/llm/gateway.py`) sends them through the LiteLLM router
-   (`router.py`): Gemini first, then Groq, then OpenRouter. Optional local fallback to Ollama
-   (`local.py`).
+2. `generate()` (`backend/app/llm/gateway.py`) sends them through the LiteLLM router (`router.py`): Gemini first, then Groq, then OpenRouter. Optional local fallback to Ollama (`local.py`).
 3. The answer is validated against a Pydantic schema (`backend/app/llm/schemas/*.py`).
 4. Usage (provider, model, token counts) is logged. Prompts and keys are never logged.
 
-Image analysis (Day 9): upload -> `app/images/inspection.py` (validate, facts) ->
-`app/services/image_analysis.py` (cache lookup) -> `image_analysis_agent.analyze_image()` on the
-`VISION_MODEL` route -> schema check -> cache -> response.
+Image analysis (Day 9): upload -> `app/images/inspection.py` (validate image and extract facts) -> `app/services/image_analysis.py` (cache lookup) -> `image_analysis_agent.analyze_image()` on the `VISION_MODEL` route -> schema check -> cache -> response.
+
+Image generation (Day 10): draft -> `images/prompting.py` (clean and build prompt) -> `images/generation.py` (configured providers, retries and fallbacks) -> image validation -> `GeneratedImageResult`.
+
+Image processing and storage (Day 11): generated image -> `images/processing.py` (decode, crop, resize and convert to the platform output format) -> `services/image_storage.py` (store processed image) -> `services/image_pipeline.py` (coordinate generation, processing and storage) -> API response.
 
 ## Files
 
@@ -31,28 +28,91 @@ Image analysis (Day 9): upload -> `app/images/inspection.py` (validate, facts) -
 | Prompts | `llm/prompts/loader.py`, `llm/prompts/v1/{caption_generation, multi_platform_content_generation, strategy_explanation, image_analysis}.txt` |
 | Schemas | `llm/schemas/{caption_generation, content_generation, strategy_explanation, image_analysis}.py` |
 | Agents | `llm/agents/{caption_agent, content_generation_agent, strategy_agent, image_analysis_agent}.py` |
-| Images | `images/inspection.py` (Day 11 adds the Pillow/OpenCV processing here) |
-| Services | `services/image_analysis.py`, `services/image_analysis_cache.py` |
-| Endpoint | `api/v1/image_analysis.py` |
+| Image inspection | `images/inspection.py` |
+| Image generation | `images/prompting.py`, `images/generation.py`, `images/errors.py` |
+| Image processing | `images/processing.py` |
+| Image services | `services/image_analysis.py`, `services/image_analysis_cache.py`, `services/image_generation.py`, `services/image_storage.py`, `services/image_pipeline.py` |
+| Endpoints | `api/v1/image_analysis.py`, `api/v1/image_generation.py` |
+| Live check | `scripts/try_image_generation.py` |
 
-## Tables
+## Tables and storage
 
-`image_analysis_cache` (backend-only). Drafts, trends and the other tables are documented in
-`docs/database-mapping.md`.
+`image_analysis_cache` stores image-analysis results and metadata; image bytes are not stored in this table.
+
+Generated and processed images are stored through the image storage service. Storage paths should be workspace-scoped, and access should follow the application's workspace authorization rules.
+
+Drafts, trends and the other tables are documented in `docs/database-mapping.md`.
+
+## Image generation (Day 10)
+
+Draft in, generated image out, through `generate_image_for_draft()`.
+
+The prompt builder cleans and length-caps the prompt and selects the requested platform dimensions and style. The generation module tries the configured providers in order, retries temporary errors with backoff, and moves to another provider for eligible credential or quota errors. A content-policy refusal stops the provider chain.
+
+| Area | Files |
+|---|---|
+| Prompt construction | `images/prompting.py` |
+| Providers, retries and fallbacks | `images/generation.py`, `images/errors.py` |
+| Draft integration | `services/image_generation.py` |
+| Live check | `scripts/try_image_generation.py` |
+
+Day 10 dimensions are provider-request dimensions. The Day 11 processing pipeline is responsible for producing the final platform dimensions.
+
+Tests: `tests/test_image_prompting.py`, `tests/test_image_generation_providers.py`, `tests/test_image_generation.py`, `tests/test_image_generation_fixture.py`.
+
+## Image processing and storage (Day 11)
+
+The Day 11 pipeline takes a generated image, processes it for the selected platform, and stores the processed result.
+
+Processing responsibilities:
+- Decode and validate the generated image.
+- Apply image orientation correction where supported.
+- Crop and resize to the configured platform output dimensions.
+- Convert the output to the selected image format.
+- Validate the processed output and calculate its metadata and hash.
+
+Storage responsibilities:
+- Store processed image bytes through the image storage service.
+- Use workspace-scoped storage paths.
+- Return storage metadata rather than exposing storage credentials.
+- Keep storage access behind the backend service and workspace authorization.
+
+The pipeline coordinates the generation, processing and storage steps. The API endpoint provides the workspace-authorized entry point for image generation.
+
+| Area | Files |
+|---|---|
+| Processing | `images/processing.py` |
+| Storage | `services/image_storage.py` |
+| Pipeline | `services/image_pipeline.py` |
+| API | `api/v1/image_generation.py` |
+| Tests | `tests/test_image_processing.py`, `tests/test_image_storage.py`, `tests/test_image_pipeline.py`, `tests/test_image_generation_api.py` |
 
 ## How to test
 
+Run the existing LLM and image-analysis tests:
+
 ```bash
 cd backend
-pytest tests/test_llm_gateway.py tests/test_prompt_loader.py tests/test_caption_agent.py \
-       tests/test_content_generation_agent.py tests/test_content_generation_fixture.py \
+
+pytest tests/test_llm_gateway.py tests/test_prompt_loader.py tests/test_caption_agent.py ^
+       tests/test_content_generation_agent.py tests/test_content_generation_fixture.py ^
        tests/test_llm_structured_output.py tests/test_llm_local_fallback.py
-pytest tests/test_image_inspection.py tests/test_image_analysis_service.py \
-       tests/test_image_analysis_schema.py tests/test_image_analysis_agent.py \
+
+pytest tests/test_image_inspection.py tests/test_image_analysis_service.py ^
+       tests/test_image_analysis_schema.py tests/test_image_analysis_agent.py ^
        tests/test_image_analysis_api.py
 ```
 
-No test calls a real provider.
+Run the Day 10 and Day 11 tests:
+
+```bash
+pytest tests/test_image_prompting.py tests/test_image_generation_providers.py ^
+       tests/test_image_generation.py tests/test_image_generation_fixture.py ^
+       tests/test_image_processing.py tests/test_image_storage.py ^
+       tests/test_image_pipeline.py tests/test_image_generation_api.py
+```
+
+No automated test should require a live image-generation provider or real storage credentials. Provider and storage calls should be mocked in tests.
 
 ## Day 6 — Checkpointed content review graph
 
@@ -68,10 +128,10 @@ Run `pytest backend/tests/test_content_graph.py backend/tests/test_draft_transit
 
 ## Known gaps
 
-* No draft management API yet (Day 8: save, edit, regenerate, version, compare, delete).
-* The graph checks only exact forbidden-claim phrases and is not a comprehensive compliance checker.
-* The vision route has no fallback provider (by design, see the contract).
-* Image analysis has not been run against the live Gemini API in the test suite; do one manual
-  check with a real key before the demo.
-* Platform size guidance in `images/inspection.py` is a hint and should be re-checked against the
-  platforms' current documentation.
+- No complete draft management API yet (save, edit, regenerate, version, compare and delete).
+- The LangGraph content graph checks only exact configured forbidden-claim phrases and is not a comprehensive compliance checker.
+- The vision route has no fallback provider (by design, see the contract).
+- Image analysis has not been run against the live Gemini API in the test suite; do one manual check with a real key before the demo.
+- Image-generation provider request formats need a live check with valid credentials.
+- Provider usage and image-generation cost controls are still a follow-up task (Day 12).
+- Platform image dimensions and format requirements should be re-checked against current platform documentation.
