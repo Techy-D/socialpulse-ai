@@ -1,5 +1,6 @@
 import asyncio
 import json
+from types import SimpleNamespace
 
 import pytest
 
@@ -231,7 +232,73 @@ async def test_forbidden_claim_fails_before_review(tmp_path, monkeypatch):
         return {"content": json.dumps(bad), "provider": "fake", "model": "fixture", "usage": {}}
 
     monkeypatch.setattr(content_graph, "generate_content_drafts", generate)
-    with pytest.raises(ValueError, match="forbidden claim"):
-        await content_graph.start_content_graph(
+    result = await content_graph.start_content_graph(
             workspace_id=WORKSPACE, draft_id=DRAFT, request=REQUEST, checkpoint_path=str(tmp_path / "graph.sqlite")
         )
+    assert result["checks"]["passed"] is False
+    assert result["outcome"] == "compliance_blocked"
+    assert result["checks"]["violations"][0]["code"] == "forbidden_topic"
+
+
+@pytest.mark.asyncio
+async def test_review_required_claim_is_visible_in_human_review(tmp_path, monkeypatch):
+    uncertain = {**DRAFTS, "youtube": {**DRAFTS["youtube"], "script": "Guaranteed improvement"}}
+
+    async def generate(request, *, provider="cloud"):
+        return {"content": json.dumps(uncertain), "provider": "fake", "model": "fixture", "usage": {}}
+
+    monkeypatch.setattr(content_graph, "generate_content_drafts", generate)
+    result = await content_graph.start_content_graph(
+        workspace_id=WORKSPACE, draft_id=DRAFT, request=REQUEST,
+        checkpoint_path=str(tmp_path / "review-required.sqlite"),
+    )
+    interrupt_payload = result["__interrupt__"][0].value
+    assert interrupt_payload["checks"]["passed"] is True
+    assert any(v["code"] == "unsupported_claim" and v["severity"] == "review_required"
+        for v in interrupt_payload["checks"]["violations"])
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("checks", [
+    None,
+    "malformed",
+    {"passed": "true", "violations": []},
+    {"passed": False, "violations": []},
+    {"passed": True, "violations": [{"severity": "blocking"}]},
+])
+async def test_present_checkpoint_with_invalid_compliance_fails_closed(monkeypatch, tmp_path, checks):
+    values = {"workspace_id": WORKSPACE, "draft_id": DRAFT}
+    if checks is not None:
+        values["checks"] = checks
+    snapshot = SimpleNamespace(values=values, metadata={"source": "loop"}, next=(), created_at="now")
+
+    class Graph:
+        async def aget_state(self, config):
+            assert config["configurable"]["thread_id"] == content_graph.thread_id_for_draft(DRAFT)
+            return snapshot
+
+    async def run(_path, _thread, operation):
+        return await operation(Graph())
+
+    monkeypatch.setattr(content_graph, "_run_with_checkpoint", run)
+    checkpoint = tmp_path / "present.sqlite"
+    checkpoint.touch()
+    with pytest.raises(content_graph.ComplianceCheckpointError):
+        await content_graph.get_content_compliance_status(workspace_id=WORKSPACE, draft_id=DRAFT,
+            checkpoint_path=str(checkpoint))
+
+
+@pytest.mark.asyncio
+async def test_missing_checkpoint_thread_preserves_legacy_path(monkeypatch, tmp_path):
+    snapshot = SimpleNamespace(values={}, metadata=None, next=(), created_at=None)
+
+    class Graph:
+        async def aget_state(self, _config): return snapshot
+
+    async def run(_path, _thread, operation): return await operation(Graph())
+
+    monkeypatch.setattr(content_graph, "_run_with_checkpoint", run)
+    checkpoint = tmp_path / "present.sqlite"
+    checkpoint.touch()
+    assert await content_graph.get_content_compliance_status(workspace_id=WORKSPACE,
+        draft_id=DRAFT, checkpoint_path=str(checkpoint)) is None

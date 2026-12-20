@@ -498,6 +498,55 @@ async def _initialize_draft_review_checkpoints(
 ) -> None:
     """Create or recover one review checkpoint for each persisted platform draft."""
     from app.agents.content_graph import start_content_graph
+    from app.analytics.embedding_support import build_embedding_provider
+
+    current_ids = {str(row.id) for row in drafts}
+    comparison_by_platform: dict[str, list[dict[str, Any]]] = {}
+    client = get_supabase_client()
+    for platform in {row.platform for row in drafts}:
+        upper_rows = (client.table("drafts").select("id")
+            .eq("workspace_id", str(workspace_id)).eq("platform", platform)
+            .order("id", desc=True).limit(1).execute().data) or []
+        if not upper_rows:
+            comparison_by_platform[platform] = []
+            continue
+        upper_id = str(upper_rows[0]["id"])
+        # UUID ordering gives stable keyset progress and bounds IDs above the
+        # captured maximum, but UUIDs are not creation-ordered: a later insert
+        # whose UUID sorts below upper_id may still enter this comparison run.
+        cursor: str | None = None
+        seen: set[str] = set()
+        rows_for_platform: list[dict[str, Any]] = []
+        while True:
+            query = (client.table("drafts").select(_DRAFT_COLUMNS)
+                .eq("workspace_id", str(workspace_id)).eq("platform", platform)
+                .lte("id", upper_id).order("id").limit(PAGE_SIZE))
+            if cursor is not None:
+                query = query.gt("id", cursor)
+            page = query.execute().data or []
+            if not page:
+                break
+            last_id = str(page[-1].get("id", "")) if isinstance(page[-1], dict) else ""
+            if not last_id or last_id <= (cursor or "") or last_id in seen:
+                raise RuntimeError("Draft comparison cursor did not advance.")
+            for row in page:
+                if not isinstance(row, dict) or not row.get("id"):
+                    raise RuntimeError("Invalid persisted draft in comparison inventory.")
+                row_id = str(row["id"])
+                if row_id not in seen:
+                    seen.add(row_id)
+                    if row_id not in current_ids:
+                        rows_for_platform.append(row)
+            cursor = last_id
+        comparison_by_platform[platform] = rows_for_platform
+    embedding_provider = None
+    if any(comparison_by_platform.values()):
+        try:
+            embedding_provider = build_embedding_provider()
+        except (RuntimeError, ValueError, TypeError):
+            # The checker will preserve a review-required finding when references
+            # exist but no configured provider can be constructed.
+            embedding_provider = None
 
     for draft in drafts:
         if draft.status not in {"draft", "awaiting_approval"}:
@@ -512,6 +561,8 @@ async def _initialize_draft_review_checkpoints(
             request=request,
             platform=draft.platform,
             seed_drafts={draft.platform: draft.content},
+            comparison_drafts=comparison_by_platform[draft.platform],
+            embedding_provider=embedding_provider,
         )
 
 

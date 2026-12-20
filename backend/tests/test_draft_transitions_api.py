@@ -90,6 +90,36 @@ def test_approved_transition_resumes_graph_only_after_rpc_success(client, monkey
     assert response.json()["graph_resume_status"] == "completed"
 
 
+def test_compliance_blocked_checkpoint_cannot_be_approved(client, monkeypatch):
+    async def blocked(**kwargs):
+        return {"passed": False, "violations": [{"code": "forbidden_topic"}]}
+
+    monkeypatch.setattr("app.agents.content_graph.get_content_compliance_status", blocked)
+    monkeypatch.setattr(
+        draft_api, "transition_draft_status",
+        lambda *args, **kwargs: pytest.fail("blocked draft must not reach the approval RPC"),
+    )
+    response = _transition(client, to_status="approved")
+    assert response.status_code == 409
+    assert "compliance" in response.json()["detail"].casefold()
+
+
+def test_malformed_compliance_checkpoint_fails_closed_before_rpc(client, monkeypatch):
+    from app.agents.content_graph import ComplianceCheckpointError
+
+    async def malformed(**kwargs):
+        raise ComplianceCheckpointError("invalid persisted checks")
+
+    monkeypatch.setattr("app.agents.content_graph.get_content_compliance_status", malformed)
+    monkeypatch.setattr(
+        draft_api, "transition_draft_status",
+        lambda *args, **kwargs: pytest.fail("malformed compliance state must block the approval RPC"),
+    )
+    response = _transition(client, to_status="approved")
+    assert response.status_code == 503
+    assert "not applied" in response.json()["detail"]
+
+
 @pytest.mark.parametrize(
     ("field", "value"),
     [
