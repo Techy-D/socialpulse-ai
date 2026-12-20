@@ -170,6 +170,14 @@ class _Query:
         self._filters.append(("neq", column, value))
         return self
 
+    def gt(self, column: str, value: Any) -> _Query:
+        self._filters.append(("gt", column, value))
+        return self
+
+    def lte(self, column: str, value: Any) -> _Query:
+        self._filters.append(("lte", column, value))
+        return self
+
     def in_(self, column: str, values: list[Any]) -> _Query:
         self._filters.append(("in", column, list(values)))
         return self
@@ -198,6 +206,10 @@ class _Query:
                 return False
             if kind == "neq" and (actual is None or str(actual) == str(value)):
                 return False  # SQL semantics: NULL <> x is not true.
+            if kind == "gt" and (actual is None or str(actual) <= str(value)):
+                return False
+            if kind == "lte" and (actual is None or str(actual) > str(value)):
+                return False
             if kind == "in" and str(actual) not in {str(v) for v in value}:
                 return False
         return True

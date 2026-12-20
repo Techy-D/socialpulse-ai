@@ -128,6 +128,10 @@ Run `pytest backend/tests/test_content_graph.py backend/tests/test_draft_transit
 
 ## Known gaps
 
+Day 7 compliance checks run in the content graph before review. Duplicate references are loaded from `drafts` using explicit workspace and platform filters, excluding draft IDs in the current generation batch. Claim detection is conservative: listed factual markers require evidence, but no product evidence source exists in the current brand-profile contract, so those findings ask for human substantiation rather than declaring claims false. YouTube title (100 characters) and description (5,000 characters) limits are configurable and sourced in `docs/contracts/agents.md`; Instagram, LinkedIn and hashtag limits are deliberately unconfigured. Embedding-provider unavailability leaves duplicate review unresolved for the human.
+
+Draft comparison uses an ordered UUID keyset with an upper UUID bound. This avoids offset shifts and progresses correctly through short server-capped pages, but UUIDs are not chronological: a concurrent insert with an ID below the captured upper bound can be observed during the run. This is not a transaction snapshot.
+
 - No complete draft management API yet (save, edit, regenerate, version, compare and delete).
 - The LangGraph content graph checks only exact configured forbidden-claim phrases and is not a comprehensive compliance checker.
 - The vision route has no fallback provider (by design, see the contract).

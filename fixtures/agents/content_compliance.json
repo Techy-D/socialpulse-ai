@@ -1,0 +1,15 @@
+{
+  "violating": {
+    "workspace_id": "11111111-1111-1111-1111-111111111111",
+    "platform": "youtube",
+    "forbidden_claims": ["guaranteed cure"],
+    "draft": {"title": "Guaranteed cure", "script": "A product overview", "description": "Learn more"},
+    "expected_codes": ["forbidden_topic", "unsupported_claim"]
+  },
+  "passing": {
+    "workspace_id": "11111111-1111-1111-1111-111111111111",
+    "platform": "instagram",
+    "draft": {"caption": "A thoughtful product introduction", "hashtags": ["#design"], "call_to_action": "Explore"},
+    "expected_codes": []
+  }
+}

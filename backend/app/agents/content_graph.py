@@ -13,6 +13,7 @@ from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, interrupt
 
+from app.agents.compliance_checker import check_draft
 from app.core.config import settings
 from app.llm.agents.content_generation_agent import generate_content_drafts
 from app.llm.schemas.content_generation import (
@@ -22,6 +23,7 @@ from app.llm.schemas.content_generation import (
     LinkedInDraft,
     YouTubeDraft,
 )
+from app.nlp.topic_embeddings import EmbeddingProvider
 
 _PLATFORM_MODELS = {
     "instagram": InstagramDraft,
@@ -42,6 +44,11 @@ class ContentGraphState(TypedDict, total=False):
     checks: dict[str, Any]
     review: dict[str, Any]
     outcome: str
+    comparison_drafts: list[dict[str, Any]]
+
+
+class ComplianceCheckpointError(RuntimeError):
+    """A present graph checkpoint does not contain trustworthy compliance state."""
 
 
 def thread_id_for_draft(draft_id: UUID | str) -> str:
@@ -101,29 +108,27 @@ def _adapt(state: ContentGraphState) -> dict[str, Any]:
     return {"adapted": ContentDrafts.model_validate(state["drafts"]).model_dump(mode="json")}
 
 
-def _check(state: ContentGraphState) -> dict[str, Any]:
-    forbidden = [item.casefold() for item in ContentGenerationRequest.model_validate(state["request"]).brand_profile.forbidden_claims]
+async def _check(state: ContentGraphState, comparison_drafts=(), embedding_provider=None) -> dict[str, Any]:
+    request = ContentGenerationRequest.model_validate(state["request"])
     platform = state.get("platform")
     if platform:
         draft = _PLATFORM_MODELS[platform].model_validate(state["adapted"][platform])
-        if platform == "instagram":
-            text = " ".join([draft.caption, *draft.hashtags, draft.call_to_action])
-        elif platform == "youtube":
-            text = f"{draft.title} {draft.script} {draft.description}"
-        else:
-            text = " ".join([draft.post, *draft.hashtags, draft.call_to_action])
-        texts = {platform: text}
+        items = [(platform, draft.model_dump(mode="json"))]
     else:
         drafts = ContentDrafts.model_validate(state["adapted"])
-        texts = {
-            "instagram": " ".join([drafts.instagram.caption, *drafts.instagram.hashtags, drafts.instagram.call_to_action]),
-            "youtube": f"{drafts.youtube.title} {drafts.youtube.script} {drafts.youtube.description}",
-            "linkedin": " ".join([drafts.linkedin.post, *drafts.linkedin.hashtags, drafts.linkedin.call_to_action]),
-        }
-    violations = [f"{platform}:{claim}" for platform, text in texts.items() for claim in forbidden if claim and claim in text.casefold()]
-    if violations:
-        raise ValueError("Generated content contains a forbidden claim.")
-    return {"checks": {"passed": True, "platforms": list(texts)}}
+        items = [(name, getattr(drafts, name).model_dump(mode="json")) for name in _PLATFORM_MODELS]
+    reports = []
+    for name, content in items:
+        refs = [row for row in comparison_drafts if row.get("platform") == name]
+        result = await check_draft(workspace_id=state["workspace_id"], platform=name,
+            draft=content, forbidden_claims=request.brand_profile.forbidden_claims,
+            comparison_drafts=refs, embedding_provider=embedding_provider)
+        reports.extend(result.violations)
+    return {"checks": {"passed": not any(v.severity == "blocking" for v in reports),
+        "platforms": [name for name, _ in items], "violations": [v.__dict__ if hasattr(v, "__dict__") else {
+            "code": v.code, "severity": v.severity, "platform": v.platform, "field": v.field,
+            "reason": v.reason, "matched_phrase": v.matched_phrase,
+            "compared_draft_id": v.compared_draft_id, "similarity": v.similarity} for v in reports]}}
 
 
 def _review(state: ContentGraphState) -> dict[str, Any]:
@@ -146,23 +151,30 @@ def _route(state: ContentGraphState) -> str:
     return "approved" if state.get("outcome") == "approved" else "rejected"
 
 
-def _build(checkpointer):
+def _build(checkpointer, comparison_drafts=(), embedding_provider=None):
     graph = StateGraph(ContentGraphState)
     graph.add_node("input_validation", _validate)
     graph.add_node("draft_generation", _generate)
     graph.add_node("platform_adaptation", _adapt)
-    graph.add_node("content_checks", _check)
+    async def run_checks(state):
+        if not comparison_drafts and embedding_provider is None:
+            return await _check(state)
+        return await _check(state, comparison_drafts, embedding_provider)
+
+    graph.add_node("content_checks", run_checks)
     graph.add_node("human_review", _review)
+    graph.add_node("compliance_blocked", lambda _: {"outcome": "compliance_blocked"})
     graph.add_node("approved", lambda _: {"outcome": "approved"})
     graph.add_node("rejected", lambda _: {"outcome": "rejected"})
     graph.add_edge(START, "input_validation")
     graph.add_edge("input_validation", "draft_generation")
     graph.add_edge("draft_generation", "platform_adaptation")
     graph.add_edge("platform_adaptation", "content_checks")
-    graph.add_edge("content_checks", "human_review")
+    graph.add_conditional_edges("content_checks", lambda s: "compliance_blocked" if not s["checks"]["passed"] else "human_review", {"compliance_blocked": "compliance_blocked", "human_review": "human_review"})
     graph.add_conditional_edges("human_review", _route, {"approved": "approved", "rejected": "rejected"})
     graph.add_edge("approved", END)
     graph.add_edge("rejected", END)
+    graph.add_edge("compliance_blocked", END)
     return graph.compile(checkpointer=checkpointer)
 
 
@@ -207,14 +219,14 @@ async def _setup_saver(saver: AsyncSqliteSaver) -> None:
             _SETUP_LOCK.release()
 
 
-async def _run_with_checkpoint(path: str, thread_id: str, operation):
+async def _run_with_checkpoint(path: str, thread_id: str, operation, *, comparison_drafts=(), embedding_provider=None):
     checkpoint_path = Path(path).expanduser()
     checkpoint_path.parent.mkdir(parents=True, exist_ok=True)
     async with _serialize_thread(thread_id), AsyncSqliteSaver.from_conn_string(
         str(checkpoint_path)
     ) as saver:
         await _setup_saver(saver)
-        return await operation(_build(saver))
+        return await operation(_build(saver, comparison_drafts, embedding_provider))
 
 
 async def start_content_graph(
@@ -222,6 +234,8 @@ async def start_content_graph(
     request: ContentGenerationRequest | dict[str, Any], provider: str = "cloud",
     platform: str | None = None,
     seed_drafts: ContentDrafts | dict[str, Any] | None = None,
+    comparison_drafts: list[dict[str, Any]] | None = None,
+    embedding_provider: EmbeddingProvider | None = None,
     checkpoint_path: str | None = None,
 ):
     """Run until the persisted human-review interrupt for this draft."""
@@ -268,6 +282,7 @@ async def start_content_graph(
         checkpoint_path or settings.langgraph_checkpoint_path,
         thread_id_for_draft(draft_id),
         start,
+        comparison_drafts=comparison_drafts or [], embedding_provider=embedding_provider,
     )
 
 
@@ -300,3 +315,49 @@ async def resume_content_graph(
         thread_id_for_draft(expected_draft),
         resume,
     )
+
+
+async def get_content_compliance_status(
+    *, workspace_id: UUID | str, draft_id: UUID | str, checkpoint_path: str | None = None
+) -> dict[str, Any] | None:
+    """Read validated compliance state; return None only when no thread exists.
+
+    Present checkpoints with missing or inconsistent check data raise
+    ComplianceCheckpointError so approval callers can fail closed.
+    """
+    expected_workspace = str(UUID(str(workspace_id)))
+    expected_draft = str(UUID(str(draft_id)))
+    path = Path(checkpoint_path or settings.langgraph_checkpoint_path).expanduser()
+    if not path.exists():
+        return None
+    config = {"configurable": {"thread_id": thread_id_for_draft(expected_draft)}}
+
+    async def read(graph):
+        snapshot = await graph.aget_state(config)
+        values = snapshot.values
+        if not values and snapshot.metadata is None and not snapshot.next and snapshot.created_at is None:
+            return None
+        if not isinstance(values, dict):
+            raise ComplianceCheckpointError("Checkpoint state is malformed.")
+        if values.get("workspace_id") != expected_workspace or values.get("draft_id") != expected_draft:
+            raise ComplianceCheckpointError("Checkpoint identity does not match the draft.")
+        checks = values.get("checks")
+        if not isinstance(checks, dict) or type(checks.get("passed")) is not bool:
+            raise ComplianceCheckpointError("Checkpoint compliance state is missing or malformed.")
+        violations = checks.get("violations")
+        if not isinstance(violations, list) or any(not isinstance(item, dict) for item in violations):
+            raise ComplianceCheckpointError("Checkpoint compliance findings are malformed.")
+        required_fields = {"code", "severity", "platform", "field", "reason"}
+        if any(
+            not required_fields.issubset(item)
+            or item.get("severity") not in {"blocking", "review_required"}
+            or any(not isinstance(item.get(key), str) for key in required_fields)
+            for item in violations
+        ):
+            raise ComplianceCheckpointError("Checkpoint compliance findings are malformed.")
+        blocking = any(item.get("severity") == "blocking" for item in violations)
+        if checks["passed"] == blocking:
+            raise ComplianceCheckpointError("Checkpoint compliance status conflicts with its findings.")
+        return checks
+
+    return await _run_with_checkpoint(str(path), thread_id_for_draft(expected_draft), read)

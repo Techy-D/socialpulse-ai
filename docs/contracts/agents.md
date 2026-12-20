@@ -1,9 +1,19 @@
 
 # SocialPulse AI — Agents Module Contract
 
+## Day 7 — Compliance and brand safety
+
+Each persisted platform draft is checked before the existing human-review interrupt. The result is a `passed` boolean and a list of structured violations (`code`, `severity`, `platform`, `field`, `reason`, and optional matched phrase, comparison draft ID, and cosine similarity). Violation codes include `forbidden_topic`, `unsupported_claim`, `duplicate`, `duplicate_check_unavailable`, and `platform_limit`. Forbidden brand phrases and configured platform limits are blocking. Concrete claim markers without supplied substantiation are `review_required`; this does not assert that a claim is false. Duplicate checks compare only drafts from the same workspace and platform, excluding the current batch. The configurable cosine threshold defaults to 0.90. Missing embeddings/provider failures are reported as review-required and do not silently pass as a completed comparison. Persisted-draft retrieval uses UUID keyset paging with an upper UUID bound, not a transaction snapshot: a concurrent insert whose UUID sorts below that bound can still be observed.
+
+YouTube limits enforced: title 100 characters and description 5,000 characters, per [YouTube upload requirements](https://developers.google.com/youtube/terms/required-minimum-functionality) and [videos resource](https://developers.google.com/youtube/data/reference/rest/v3/videos?locale=en_GB). Instagram, LinkedIn, and all hashtag-count limits remain unconfigured; no values are inferred.
+
+```json
+{"passed":false,"violations":[{"code":"unsupported_claim","severity":"review_required","platform":"youtube","field":"script","reason":"The factual claim near 'certified' needs substantiation; no evidence was supplied.","matched_phrase":null,"compared_draft_id":null,"similarity":null}]}
+```
+
 ## Day 6 — Checkpointed content graph
 
-The existing `POST /api/v1/workspaces/{workspace_id}/opportunities/{opportunity_id}/generate-drafts` flow generates the Instagram, YouTube, and LinkedIn outputs once and persists them through the existing `persist_opportunity_drafts` RPC. It then starts one graph checkpoint per persisted draft row, passing that row's ID, platform, and saved content. The graph validates/normalizes the existing platform-specific schema output and runs the configured forbidden-claim check before interrupting for review. It does not create additional draft rows or regenerate content during this integration.
+The existing `POST /api/v1/workspaces/{workspace_id}/opportunities/{opportunity_id}/generate-drafts` flow generates the Instagram, YouTube, and LinkedIn outputs once and persists them through the existing `persist_opportunity_drafts` RPC. It then starts one graph checkpoint per persisted draft row, passing that row's ID, platform, and saved content. The graph validates/normalizes the existing platform-specific schema output and runs Day 7 compliance checks before review. Blocking findings terminate before the human-review interrupt. Review-required findings remain in the review payload. The approval transition endpoint checks persisted graph compliance state before allowing approval; drafts without a graph checkpoint retain the legacy transition path. It does not create additional draft rows or regenerate content during this integration.
 
 `start_content_graph()` remains available to authorized backend workflows. Without seeded persisted content it invokes the existing `generate_content_drafts()` agent; when called by the opportunity route it validates and uses the already persisted platform content.
 

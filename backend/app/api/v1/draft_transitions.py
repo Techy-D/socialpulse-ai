@@ -123,6 +123,26 @@ def transition_draft(
         )
 
     try:
+        if payload.to_status == "approved":
+            from app.agents.content_graph import (
+                ComplianceCheckpointError,
+                get_content_compliance_status,
+            )
+
+            try:
+                checks = asyncio.run(
+                    get_content_compliance_status(workspace_id=workspace_id, draft_id=draft_id)
+                )
+            except ComplianceCheckpointError as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail="Draft compliance state could not be verified; approval was not applied.",
+                ) from exc
+            if checks is not None and checks.get("passed") is not True:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="Draft has blocking compliance findings and cannot be approved.",
+                )
         client = get_supabase_client()
         actor_id = UUID(str(current_user["id"]))
         try:
