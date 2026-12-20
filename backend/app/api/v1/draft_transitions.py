@@ -123,6 +123,26 @@ def transition_draft(
         )
 
     try:
+        client = get_supabase_client()
+        actor_id = UUID(str(current_user["id"]))
+        draft_row = None
+        if payload.to_status in {"approved", "rejected"}:
+            rows = (
+                client.table("drafts")
+                .select("id,workspace_id,platform,content,status,content_revision")
+                .eq("id", str(draft_id))
+                .eq("workspace_id", str(workspace_id))
+                .limit(1)
+                .execute()
+                .data
+            ) or []
+            if len(rows) > 1:
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail="Draft identity could not be verified; approval was not applied.",
+                )
+            if rows:
+                draft_row = rows[0]
         if payload.to_status == "approved":
             from app.agents.content_graph import (
                 ComplianceCheckpointError,
@@ -130,8 +150,21 @@ def transition_draft(
             )
 
             try:
+                if draft_row is not None and (
+                    not isinstance(draft_row.get("content"), (dict, str))
+                    or draft_row.get("platform") not in {"instagram", "youtube", "linkedin"}
+                    or type(draft_row.get("content_revision", 1)) is not int
+                    or draft_row.get("content_revision", 1) < 1
+                ):
+                    raise ComplianceCheckpointError("Persisted draft content or revision is invalid.")
                 checks = asyncio.run(
-                    get_content_compliance_status(workspace_id=workspace_id, draft_id=draft_id)
+                    get_content_compliance_status(
+                        workspace_id=workspace_id,
+                        draft_id=draft_id,
+                        content_revision=(draft_row or {}).get("content_revision", 1),
+                        persisted_content=(draft_row or {}).get("content"),
+                        platform=(draft_row or {}).get("platform"),
+                    )
                 )
             except ComplianceCheckpointError as exc:
                 raise HTTPException(
@@ -143,8 +176,6 @@ def transition_draft(
                     status_code=status.HTTP_409_CONFLICT,
                     detail="Draft has blocking compliance findings and cannot be approved.",
                 )
-        client = get_supabase_client()
-        actor_id = UUID(str(current_user["id"]))
         try:
             result = transition_draft_status(
                 client,
@@ -214,6 +245,7 @@ def transition_draft(
                         workspace_id=workspace_id,
                         draft_id=draft_id,
                         decision=response.to_status,
+                        content_revision=(draft_row or {}).get("content_revision", 1),
                     )
                 )
                 response.graph_resume_status = (

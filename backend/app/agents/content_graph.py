@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import json
 import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -35,6 +37,8 @@ _PLATFORM_MODELS = {
 class ContentGraphState(TypedDict, total=False):
     workspace_id: str
     draft_id: str
+    content_revision: int
+    content_fingerprint: str
     request: dict[str, Any]
     provider: str
     platform: str
@@ -51,9 +55,20 @@ class ComplianceCheckpointError(RuntimeError):
     """A present graph checkpoint does not contain trustworthy compliance state."""
 
 
-def thread_id_for_draft(draft_id: UUID | str) -> str:
-    """Derive the only checkpoint thread associated with a draft."""
-    return f"content-draft:{UUID(str(draft_id))}"
+def thread_id_for_draft(draft_id: UUID | str, content_revision: int = 1) -> str:
+    """Derive an isolated checkpoint thread for one persisted content revision.
+
+    Revision 1 retains the Day 6 thread ID for backward compatibility.
+    """
+    if type(content_revision) is not int or content_revision < 1:
+        raise ValueError("content_revision must be a positive integer")
+    prefix = f"content-draft:{UUID(str(draft_id))}"
+    return prefix if content_revision == 1 else f"{prefix}:revision:{content_revision}"
+
+
+def _content_fingerprint(content: dict[str, Any]) -> str:
+    serialized = json.dumps(content, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(serialized.encode("utf-8")).hexdigest()
 
 
 def _validate(state: ContentGraphState) -> dict[str, Any]:
@@ -124,7 +139,8 @@ async def _check(state: ContentGraphState, comparison_drafts=(), embedding_provi
             draft=content, forbidden_claims=request.brand_profile.forbidden_claims,
             comparison_drafts=refs, embedding_provider=embedding_provider)
         reports.extend(result.violations)
-    return {"checks": {"passed": not any(v.severity == "blocking" for v in reports),
+    fingerprint = _content_fingerprint(state["adapted"])
+    return {"content_fingerprint": fingerprint, "checks": {"passed": not any(v.severity == "blocking" for v in reports),
         "platforms": [name for name, _ in items], "violations": [v.__dict__ if hasattr(v, "__dict__") else {
             "code": v.code, "severity": v.severity, "platform": v.platform, "field": v.field,
             "reason": v.reason, "matched_phrase": v.matched_phrase,
@@ -237,12 +253,14 @@ async def start_content_graph(
     comparison_drafts: list[dict[str, Any]] | None = None,
     embedding_provider: EmbeddingProvider | None = None,
     checkpoint_path: str | None = None,
+    content_revision: int = 1,
 ):
     """Run until the persisted human-review interrupt for this draft."""
     parsed = ContentGenerationRequest.model_validate(request)
     state: ContentGraphState = {
         "workspace_id": str(UUID(str(workspace_id))),
         "draft_id": str(UUID(str(draft_id))),
+        "content_revision": content_revision,
         "request": parsed.model_dump(mode="json"),
         "provider": provider,
     }
@@ -259,7 +277,7 @@ async def start_content_graph(
             state["seed_drafts"] = ContentDrafts.model_validate(seed_drafts).model_dump(
                 mode="json"
             )
-    config = {"configurable": {"thread_id": thread_id_for_draft(draft_id)}}
+    config = {"configurable": {"thread_id": thread_id_for_draft(draft_id, content_revision)}}
 
     async def start(graph):
         snapshot = await graph.aget_state(config)
@@ -268,6 +286,8 @@ async def start_content_graph(
                 raise ValueError("Checkpoint belongs to a different workspace.")
             if snapshot.values.get("draft_id") != state["draft_id"]:
                 raise ValueError("Checkpoint belongs to a different draft.")
+            if snapshot.values.get("content_revision", 1) != content_revision:
+                raise ValueError("Checkpoint belongs to a different content revision.")
             if "human_review" in snapshot.next or snapshot.values.get("outcome") in {
                 "approved",
                 "rejected",
@@ -280,7 +300,7 @@ async def start_content_graph(
 
     return await _run_with_checkpoint(
         checkpoint_path or settings.langgraph_checkpoint_path,
-        thread_id_for_draft(draft_id),
+        thread_id_for_draft(draft_id, content_revision),
         start,
         comparison_drafts=comparison_drafts or [], embedding_provider=embedding_provider,
     )
@@ -289,13 +309,14 @@ async def start_content_graph(
 async def resume_content_graph(
     *, workspace_id: UUID | str, draft_id: UUID | str, decision: str,
     checkpoint_path: str | None = None,
+    content_revision: int = 1,
 ):
     """Resume the draft's own checkpoint after the approval RPC succeeds."""
     if decision not in {"approved", "rejected"}:
         raise ValueError("decision must be approved or rejected")
     expected_workspace = str(UUID(str(workspace_id)))
     expected_draft = str(UUID(str(draft_id)))
-    config = {"configurable": {"thread_id": thread_id_for_draft(expected_draft)}}
+    config = {"configurable": {"thread_id": thread_id_for_draft(expected_draft, content_revision)}}
 
     async def resume(graph):
         snapshot = await graph.aget_state(config)
@@ -304,6 +325,8 @@ async def resume_content_graph(
             return None
         if values.get("workspace_id") != expected_workspace or values.get("draft_id") != expected_draft:
             raise ValueError("No matching draft checkpoint exists for this workspace.")
+        if values.get("content_revision", 1) != content_revision:
+            raise ValueError("Checkpoint belongs to a different content revision.")
         if not snapshot.next and values.get("outcome") == decision:
             return values
         if not snapshot.next or "human_review" not in snapshot.next:
@@ -312,13 +335,15 @@ async def resume_content_graph(
 
     return await _run_with_checkpoint(
         checkpoint_path or settings.langgraph_checkpoint_path,
-        thread_id_for_draft(expected_draft),
+        thread_id_for_draft(expected_draft, content_revision),
         resume,
     )
 
 
 async def get_content_compliance_status(
-    *, workspace_id: UUID | str, draft_id: UUID | str, checkpoint_path: str | None = None
+    *, workspace_id: UUID | str, draft_id: UUID | str, checkpoint_path: str | None = None,
+    content_revision: int = 1, persisted_content: dict[str, Any] | str | None = None,
+    platform: str | None = None,
 ) -> dict[str, Any] | None:
     """Read validated compliance state; return None only when no thread exists.
 
@@ -327,20 +352,51 @@ async def get_content_compliance_status(
     """
     expected_workspace = str(UUID(str(workspace_id)))
     expected_draft = str(UUID(str(draft_id)))
+    if type(content_revision) is not int or content_revision < 1:
+        raise ComplianceCheckpointError("Persisted draft revision is invalid.")
+    expected_content = persisted_content
+    if isinstance(expected_content, str):
+        try:
+            expected_content = json.loads(expected_content)
+        except ValueError as exc:
+            raise ComplianceCheckpointError("Persisted draft content is malformed.") from exc
+    if expected_content is not None:
+        if not isinstance(expected_content, dict) or platform not in _PLATFORM_MODELS:
+            raise ComplianceCheckpointError("Persisted draft content is malformed.")
+        try:
+            expected_content = {platform: _PLATFORM_MODELS[platform].model_validate(expected_content).model_dump(mode="json")}
+        except (TypeError, ValueError) as exc:
+            raise ComplianceCheckpointError("Persisted draft content is malformed.") from exc
     path = Path(checkpoint_path or settings.langgraph_checkpoint_path).expanduser()
     if not path.exists():
+        if persisted_content is not None:
+            raise ComplianceCheckpointError("Current draft revision has no compliance checkpoint.")
         return None
-    config = {"configurable": {"thread_id": thread_id_for_draft(expected_draft)}}
+    config = {"configurable": {"thread_id": thread_id_for_draft(expected_draft, content_revision)}}
 
     async def read(graph):
         snapshot = await graph.aget_state(config)
         values = snapshot.values
         if not values and snapshot.metadata is None and not snapshot.next and snapshot.created_at is None:
+            if persisted_content is not None:
+                raise ComplianceCheckpointError("Current draft revision has no compliance checkpoint.")
             return None
         if not isinstance(values, dict):
             raise ComplianceCheckpointError("Checkpoint state is malformed.")
         if values.get("workspace_id") != expected_workspace or values.get("draft_id") != expected_draft:
             raise ComplianceCheckpointError("Checkpoint identity does not match the draft.")
+        if values.get("content_revision", 1) != content_revision:
+            raise ComplianceCheckpointError("Checkpoint revision does not match the persisted draft.")
+        adapted = values.get("adapted")
+        fingerprint = values.get("content_fingerprint")
+        if not isinstance(adapted, dict):
+            raise ComplianceCheckpointError("Checkpoint content is missing or malformed.")
+        if fingerprint is not None and fingerprint != _content_fingerprint(adapted):
+            raise ComplianceCheckpointError("Checkpoint content fingerprint is inconsistent.")
+        if content_revision > 1 and fingerprint is None:
+            raise ComplianceCheckpointError("Revision checkpoint has no content fingerprint.")
+        if expected_content is not None and values.get("adapted") != expected_content:
+            raise ComplianceCheckpointError("Checkpoint content does not match the persisted draft.")
         checks = values.get("checks")
         if not isinstance(checks, dict) or type(checks.get("passed")) is not bool:
             raise ComplianceCheckpointError("Checkpoint compliance state is missing or malformed.")
@@ -360,4 +416,4 @@ async def get_content_compliance_status(
             raise ComplianceCheckpointError("Checkpoint compliance status conflicts with its findings.")
         return checks
 
-    return await _run_with_checkpoint(str(path), thread_id_for_draft(expected_draft), read)
+    return await _run_with_checkpoint(str(path), thread_id_for_draft(expected_draft, content_revision), read)

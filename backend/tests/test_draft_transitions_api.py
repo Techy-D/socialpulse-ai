@@ -40,13 +40,16 @@ def client(monkeypatch):
     monkeypatch.setattr(
         draft_api,
         "get_supabase_client",
-        lambda: object(),
+        lambda: _DraftReadClient(),
     )
     monkeypatch.setattr(
         draft_api,
         "transition_draft_status",
         lambda *args, **kwargs: SUCCESS_RESULT,
     )
+    async def default_compliance(**_kwargs):
+        return {"passed": True, "violations": []}
+    monkeypatch.setattr("app.agents.content_graph.get_content_compliance_status", default_compliance)
 
     yield TestClient(app)
     app.dependency_overrides.clear()
@@ -57,6 +60,22 @@ def _transition(client, workspace_id=WS_A, draft_id=DRAFT_ID, **payload):
         f"/api/v1/workspaces/{workspace_id}/drafts/{draft_id}/transitions",
         json=payload or {"to_status": "awaiting_approval"},
     )
+
+
+class _DraftReadQuery:
+    def select(self, *_args): return self
+    def eq(self, *_args): return self
+    def limit(self, *_args): return self
+    def execute(self):
+        return SimpleNamespace(data=[{
+            "id": DRAFT_ID, "workspace_id": WS_A, "platform": "instagram",
+            "content": '{"caption":"Saved","hashtags":[],"call_to_action":""}',
+            "status": "awaiting_approval", "content_revision": 1,
+        }])
+
+
+class _DraftReadClient:
+    def table(self, _name): return _DraftReadQuery()
 
 
 def test_member_can_submit_own_workspace_draft(client):
@@ -73,6 +92,12 @@ def test_member_can_submit_own_workspace_draft(client):
 
 def test_approved_transition_resumes_graph_only_after_rpc_success(client, monkeypatch):
     calls = []
+    async def compliant(**kwargs):
+        assert kwargs["content_revision"] == 1
+        assert kwargs["platform"] == "instagram"
+        assert "caption" in kwargs["persisted_content"]
+        return {"passed": True, "violations": []}
+    monkeypatch.setattr("app.agents.content_graph.get_content_compliance_status", compliant)
     monkeypatch.setattr(
         draft_api,
         "transition_draft_status",
@@ -86,7 +111,7 @@ def test_approved_transition_resumes_graph_only_after_rpc_success(client, monkey
     response = _transition(client, to_status="approved")
 
     assert response.status_code == 200
-    assert calls == [{"workspace_id": UUID(WS_A), "draft_id": UUID(DRAFT_ID), "decision": "approved"}]
+    assert calls == [{"workspace_id": UUID(WS_A), "draft_id": UUID(DRAFT_ID), "decision": "approved", "content_revision": 1}]
     assert response.json()["graph_resume_status"] == "completed"
 
 
@@ -102,6 +127,17 @@ def test_compliance_blocked_checkpoint_cannot_be_approved(client, monkeypatch):
     response = _transition(client, to_status="approved")
     assert response.status_code == 409
     assert "compliance" in response.json()["detail"].casefold()
+
+
+def test_missing_current_revision_checkpoint_fails_closed(client, monkeypatch):
+    from app.agents.content_graph import ComplianceCheckpointError
+    async def missing(**kwargs):
+        raise ComplianceCheckpointError("no checkpoint")
+    monkeypatch.setattr("app.agents.content_graph.get_content_compliance_status", missing)
+    monkeypatch.setattr(draft_api, "transition_draft_status",
+        lambda *args, **kwargs: pytest.fail("missing checkpoint must not reach approval RPC"))
+    response = _transition(client, to_status="approved")
+    assert response.status_code == 503
 
 
 def test_malformed_compliance_checkpoint_fails_closed_before_rpc(client, monkeypatch):
@@ -175,6 +211,9 @@ class _RecoveryClient:
             "drafts": [{
                 "id": DRAFT_ID,
                 "workspace_id": WS_A,
+                "platform": "instagram",
+                "content": '{"caption":"Saved","hashtags":[],"call_to_action":""}',
+                "content_revision": 1,
                 "status": "approved",
                 "updated_at": "2026-12-12T10:00:01+00:00",
             }],

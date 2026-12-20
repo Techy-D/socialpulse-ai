@@ -79,6 +79,46 @@ async def test_platform_seed_is_preserved_without_regenerating(tmp_path, monkeyp
 
 
 @pytest.mark.asyncio
+async def test_revision_checkpoint_isolated_and_matches_current_persisted_content(tmp_path, monkeypatch):
+    async def unexpected_generation(*args, **kwargs):
+        pytest.fail("Persisted revision content should be reused")
+
+    monkeypatch.setattr(content_graph, "generate_content_drafts", unexpected_generation)
+    path = str(tmp_path / "revision.sqlite")
+    content = {"caption": "Revision two", "hashtags": ["#care"], "call_to_action": "Explore"}
+    paused = await content_graph.start_content_graph(
+        workspace_id=WORKSPACE, draft_id=DRAFT, request=REQUEST, platform="instagram",
+        seed_drafts={"instagram": content}, content_revision=2, checkpoint_path=path,
+    )
+    assert content_graph.thread_id_for_draft(DRAFT, 2) != content_graph.thread_id_for_draft(DRAFT)
+    assert paused["content_revision"] == 2
+    checks = await content_graph.get_content_compliance_status(
+        workspace_id=WORKSPACE, draft_id=DRAFT, content_revision=2,
+        persisted_content=content, platform="instagram", checkpoint_path=path,
+    )
+    assert checks["passed"] is True
+    with pytest.raises(content_graph.ComplianceCheckpointError, match="does not match"):
+        await content_graph.get_content_compliance_status(
+            workspace_id=WORKSPACE, draft_id=DRAFT, content_revision=2,
+            persisted_content={**content, "caption": "different"}, platform="instagram", checkpoint_path=path,
+        )
+    assert await content_graph.resume_content_graph(
+        workspace_id=WORKSPACE, draft_id=DRAFT, decision="approved", content_revision=1,
+        checkpoint_path=path,
+    ) is None
+
+
+@pytest.mark.asyncio
+async def test_missing_checkpoint_for_persisted_revision_fails_closed(tmp_path):
+    with pytest.raises(content_graph.ComplianceCheckpointError, match="no compliance checkpoint"):
+        await content_graph.get_content_compliance_status(
+            workspace_id=WORKSPACE, draft_id=DRAFT, content_revision=2,
+            persisted_content={"caption": "Saved", "hashtags": [], "call_to_action": ""},
+            platform="instagram", checkpoint_path=str(tmp_path / "missing.sqlite"),
+        )
+
+
+@pytest.mark.asyncio
 async def test_start_retries_a_checkpointed_failed_node_without_regenerating(
     tmp_path, monkeypatch
 ):
