@@ -12,6 +12,7 @@ from app.api.v1.analytics import (
 from app.api.v1.audience import router as audience_router
 from app.api.v1.audit_logs import router as audit_logs_router
 from app.api.v1.dashboard import router as dashboard_router
+from app.api.v1.draft_management import router as draft_management_router
 from app.api.v1.draft_transitions import router as draft_transitions_router
 from app.api.v1.image_analysis import router as image_analysis_router
 from app.api.v1.image_generation import router as image_generation_router
@@ -48,6 +49,7 @@ api_router.include_router(youtube_oauth_callback_router)
 api_router.include_router(sync_jobs_router)
 api_router.include_router(notifications_router)
 api_router.include_router(draft_transitions_router)
+api_router.include_router(draft_management_router)
 api_router.include_router(analytics_router)
 api_router.include_router(diagnosis_router)
 api_router.include_router(dashboard_router)

@@ -132,10 +132,16 @@ Day 7 compliance checks run in the content graph before review. Duplicate refere
 
 Draft comparison uses an ordered UUID keyset with an upper UUID bound. This avoids offset shifts and progresses correctly through short server-capped pages, but UUIDs are not chronological: a concurrent insert with an ID below the captured upper bound can be observed during the run. This is not a transaction snapshot.
 
-- No complete draft management API yet (save, edit, regenerate, version, compare and delete).
+- Draft version history is stored in `draft_versions`; migration 0025 must be applied before Day 8 endpoints are deployed.
 - The LangGraph content graph checks only exact configured forbidden-claim phrases and is not a comprehensive compliance checker.
 - The vision route has no fallback provider (by design, see the contract).
 - Image analysis has not been run against the live Gemini API in the test suite; do one manual check with a real key before the demo.
 - Image-generation provider request formats need a live check with valid credentials.
 - Provider usage and image-generation cost controls are still a follow-up task (Day 12).
 - Platform image dimensions and format requirements should be re-checked against current platform documentation.
+
+## Day 8 — Draft management
+
+`app.api.v1.draft_management` provides workspace-scoped save, edit, regenerate, version history, comparison, review recovery, and discard operations. The service calls `create_draft_with_version` and `update_draft_content_version`; these transaction boundaries preserve full immutable snapshots, increment `content_revision`, and maintain audit records. A draft insert trigger also records version 1 for drafts created by the existing opportunity-generation RPC. Regeneration reuses the existing content-generation agent and linked opportunity context where available. Review policies come from stored workspace brand-safety settings and linked product data, not caller-supplied forbidden claims. All content revisions are checked with the Day 7 compliance checker before review. Revision-scoped LangGraph threads and approval-time persisted-content comparison prevent a prior revision's checks from authorizing changed content. Editing/regeneration is limited to `draft` and `rejected`; discard uses the established approval state machine.
+
+Version history is newest-first and bounded to 100 records per request. It uses a `before_version` cursor derived from the last (oldest) version in each page, so inserting a newer version between page requests does not shift or repeat older results. Continue with `next_before_version` until an empty page is returned. SQLite graph checkpoints still require durable storage, and multi-process resume needs the deployment's shared-volume and coordination guarantees. See `docs/contracts/agents.md` for endpoint JSON contracts.

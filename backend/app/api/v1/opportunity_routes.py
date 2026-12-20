@@ -44,7 +44,7 @@ _COLUMNS = (
 )
 _PRODUCT_COLUMNS = "id,workspace_id,name,description,category,keywords"
 _TREND_COLUMNS = "id,workspace_id,keyword,source,region,trend_value,momentum"
-_DRAFT_COLUMNS = "id,workspace_id,trend_id,platform,content,status,created_at,updated_at"
+_DRAFT_COLUMNS = "id,workspace_id,trend_id,platform,content,status,content_revision,created_at,updated_at"
 _DATABASE_ERRORS = (RuntimeError, APIError, httpx.HTTPError)
 
 # A generation claim older than this may be taken over by another request.
@@ -82,6 +82,7 @@ class OpportunityDraftResponse(BaseModel):
     trend_id: UUID | None = None
     platform: str
     status: str
+    content_revision: int = 1
     content: dict[str, Any] | str  # Parsed JSON when the content is a JSON object.
     created_at: datetime
     updated_at: datetime
@@ -563,6 +564,7 @@ async def _initialize_draft_review_checkpoints(
             seed_drafts={draft.platform: draft.content},
             comparison_drafts=comparison_by_platform[draft.platform],
             embedding_provider=embedding_provider,
+            content_revision=draft.content_revision,
         )
 
 

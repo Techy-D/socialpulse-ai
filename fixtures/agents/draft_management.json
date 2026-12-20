@@ -1,0 +1,41 @@
+{
+  "save": {
+    "platform": "instagram",
+    "content": {
+      "caption": "A considered everyday skincare routine.",
+      "hashtags": ["#selfcare"],
+      "call_to_action": "Explore the routine"
+    },
+    "review_context": {
+      "brand_profile": {
+        "brand_name": "Northstar Organics",
+        "industry": "Natural skincare",
+        "forbidden_claims": ["guaranteed cure"]
+      },
+      "topic": "daily skincare"
+    },
+    "reason": "Initial saved draft"
+  },
+  "version_1": {
+    "version_number": 1,
+    "content": {
+      "caption": "A considered everyday skincare routine.",
+      "hashtags": ["#selfcare"],
+      "call_to_action": "Explore the routine"
+    },
+    "change_type": "save"
+  },
+  "edit": {
+    "expected_revision": 1,
+    "content": {
+      "caption": "A gentle routine for everyday care.",
+      "hashtags": ["#selfcare"],
+      "call_to_action": "Explore the routine"
+    },
+    "reason": "Updated wording"
+  },
+  "version_2": {
+    "version_number": 2,
+    "change_type": "edit"
+  }
+}

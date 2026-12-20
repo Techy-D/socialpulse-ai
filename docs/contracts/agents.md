@@ -737,3 +737,22 @@ Messages are generic and safe to show. Provider responses, prompts and keys are 
   once with a real token before the demo.
 * Generated images are not stored or cached yet (Day 11 and the Day 13 demo cache).
 * No cost limits yet (Day 12, agent cost controls).
+
+## Day 8 — Draft management API
+
+All endpoints require workspace membership. `POST /api/v1/workspaces/{workspace_id}/drafts` saves a platform-specific draft as version 1. `PATCH /api/v1/workspaces/{workspace_id}/drafts/{draft_id}` edits content and requires `expected_revision`, `content`, and `review_context`. `POST .../{draft_id}/regenerate` uses the existing content-generation agent; linked opportunity drafts rebuild context from their stored opportunity, trend, and product. Standalone drafts supply `review_context`. Edits and regeneration are allowed only while status is `draft` or `rejected`; a changed rejected draft returns to `draft`.
+
+Every version stores the complete content snapshot. Migration 0025 seeds version 1 for existing drafts, and an insert trigger also seeds version 1 for drafts written through the existing opportunity-generation RPC. The create/update RPCs atomically create the draft/version or append a version, increment `drafts.content_revision`, update content, and audit the change. Version snapshots are immutable. `GET .../{draft_id}/versions?limit=50` returns newest-first history; the limit is 1–100. Pass the returned `next_before_version` as `before_version` to fetch the next page, for example `GET .../{draft_id}/versions?limit=50&before_version=51`. Version-number cursors remain stable when newer versions are inserted between requests. The final non-empty page can still return a cursor; request it to receive an empty page and finish. `GET .../{draft_id}/compare?from_version=1&to_version=2` returns both requested snapshots. `DELETE .../{draft_id}` discards through the existing lifecycle RPC rather than physically deleting the draft.
+
+Example edit request:
+
+```json
+{
+  "expected_revision": 1,
+  "content": {"title": "A refreshed title", "script": "A product walkthrough", "description": "Updated details"},
+  "review_context": {"brand_profile": {"brand_name": "Northstar Organics", "forbidden_claims": []}, "topic": "product routine"},
+  "reason": "Corrected product wording"
+}
+```
+
+The response contains the same `id`, updated `content`, lifecycle `status`, and incremented `content_revision`. Client-supplied review context does not supply the forbidden-claim policy: opportunity-linked drafts rebuild context from stored opportunity/product data and workspace brand-safety settings; standalone drafts use stored workspace name and safety settings. Each revision has a separate LangGraph checkpoint thread (`content-draft:<draft UUID>` for revision 1, then `content-draft:<draft UUID>:revision:<n>`). Approval verifies the persisted revision and platform content against that checkpoint before accepting its compliance result. If an edit or regeneration is persisted but review setup fails, retry using the same expected revision; an identical retry does not create another version. A failed initial review setup returns the draft ID so `POST .../{draft_id}/review` can recover without creating another version.
