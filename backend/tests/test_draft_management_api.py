@@ -158,6 +158,42 @@ def test_authorized_regeneration_retry_recovers_without_second_provider_call(cli
     assert len(reviews) == 1
 
 
+def test_review_recovery_requires_authenticated_user(client):
+    app.dependency_overrides.clear()
+    response = client.post(f"/api/v1/workspaces/{WS}/drafts/{DRAFT}/review", json={"review_context": CONTEXT})
+    assert response.status_code == 401
+
+
+def test_review_recovery_denies_member_not_authorized_for_draft(client, monkeypatch):
+    from postgrest.exceptions import APIError
+
+    monkeypatch.setattr(service, "get_draft", lambda **_: saved_row())
+    monkeypatch.setattr(service, "authorize_draft_update",
+        lambda **_: (_ for _ in ()).throw(APIError({"code": "42501", "message": "denied"})))
+    monkeypatch.setattr(api, "_start_review", lambda *_: pytest.fail("unauthorized user reached review"))
+    response = client.post(f"/api/v1/workspaces/{WS}/drafts/{DRAFT}/review", json={"review_context": CONTEXT})
+    assert response.status_code == 503
+
+
+def test_authorized_draft_owner_can_recover_review(client, monkeypatch):
+    from app.llm.schemas.content_generation import ContentGenerationRequest
+
+    monkeypatch.setattr(service, "get_draft", lambda **_: saved_row())
+    auth_calls = []
+    monkeypatch.setattr(service, "authorize_draft_update",
+        lambda **kwargs: auth_calls.append(kwargs) or {"authorized": True})
+    monkeypatch.setattr(api, "_trusted_review_context",
+        lambda *_: ContentGenerationRequest.model_validate(CONTEXT))
+    reviews = []
+    monkeypatch.setattr(api, "_start_review", lambda *args: reviews.append(args))
+    response = client.post(f"/api/v1/workspaces/{WS}/drafts/{DRAFT}/review", json={"review_context": CONTEXT})
+    assert response.status_code == 200
+    assert auth_calls[0]["actor_id"] == UUID(USER)
+    assert auth_calls[0]["change_type"] == "edit"
+    assert auth_calls[0]["expected_revision"] == 1
+    assert len(reviews) == 1
+
+
 def test_version_history_is_bounded_and_compare_is_draft_scoped(monkeypatch):
     calls = []
     class Query:
