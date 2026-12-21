@@ -214,6 +214,7 @@ def edit_draft(
 def retry_draft_review(
     draft_id: UUID, payload: ReviewDraftRequest,
     workspace_id: Annotated[UUID, Depends(require_workspace)],
+    current_user: Annotated[dict, Depends(get_current_user)],
 ) -> DraftManagementResponse:
     """Recover review setup for already-persisted current draft content."""
     try:
@@ -222,6 +223,16 @@ def retry_draft_review(
             raise HTTPException(status.HTTP_404_NOT_FOUND, "Draft not found in this workspace.")
         if row.get("status") not in {"draft", "rejected"}:
             raise HTTPException(status.HTTP_409_CONFLICT, "Draft is not awaiting content review.")
+        authorization = service.authorize_draft_update(
+            workspace_id=workspace_id,
+            draft_id=draft_id,
+            actor_id=UUID(str(current_user["id"])),
+            content=_decode_content(row["content"], row["platform"]),
+            change_type="edit",
+            expected_revision=row.get("content_revision", 1),
+        )
+        if authorization.get("authorized") is not True:
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "You do not have permission to recover this draft review.")
         request = _trusted_review_context(workspace_id, draft_id, payload.review_context)
         _start_review(workspace_id, row, request)
         return _response(row)
