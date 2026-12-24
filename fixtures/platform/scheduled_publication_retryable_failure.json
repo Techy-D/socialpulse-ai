@@ -1,0 +1,22 @@
+{
+  "scenario": "linkedin_mock_retryable_failure",
+  "task": "app.workers.publishing.publish_schedule",
+  "task_args": [
+    "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+  ],
+  "worker_result": {
+    "status": "retry_scheduled",
+    "delay_seconds": 45.0
+  },
+  "finish_rpc_result": {
+    "status": "failed",
+    "retry_at": "2026-12-20T10:00:45+00:00",
+    "retryable": true
+  },
+  "persisted_schedule": {
+    "attempts": 2,
+    "last_error": "rate_limited",
+    "next_attempt_at": "2026-12-20T10:00:45+00:00"
+  },
+  "retry_fence_token_omitted": true
+}

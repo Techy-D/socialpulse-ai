@@ -36,6 +36,7 @@ celery_app = Celery(
     include=[
         "app.workers.youtube_sync",
         "app.workers.approval_expiry",
+        "app.workers.publishing",
     ],
 )
 

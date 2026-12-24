@@ -859,3 +859,89 @@ Configuration:
 - `RATE_LIMIT_REQUESTS_PER_MINUTE`: default 120; minimum 1; maximum 10000.
 
 The limiter is process-local and does not provide a shared quota across multiple workers.
+
+# Day 9: Scheduled publication worker
+
+This section documents the dormant, manually invoked scheduled publishing worker. It complements the Day 8 publishing queue APIs; it does not add an endpoint or recurring schedule.
+
+## Components and lifecycle
+
+| Component | Location |
+|---|---|
+| Explicit publish and retry tasks | backend/app/workers/publishing.py |
+| Schedule state reads and RPC calls | backend/app/services/scheduled_publishing.py |
+| Celery task module registration | backend/app/workers/celery_app.py |
+| Atomic lease and lifecycle RPCs | supabase/migrations/0026_scheduled_publishing.sql |
+| Focused mocked worker tests | backend/tests/test_scheduled_publishing_worker.py |
+
+The worker lifecycle is:
+
+    approved → scheduled → publishing → published
+                                  └──────→ failed
+    failed → scheduled (only after an eligible, manually invoked retry)
+
+The claim RPC locks the draft and then its schedule. It verifies that the schedule is due, the retry time has arrived, the draft is scheduled, an approved decision exists, no lease fields remain, and the SQL attempt ceiling has not been reached. It assigns a fresh UUID lease token, sets a five-minute expiry, increments attempts, and transitions the draft to publishing through transition_draft_status.
+
+The finish RPC uses the same lock order and requires the draft to remain publishing, the exact lease token, and a lease expiry later than the current time. Success requires a non-empty provider post ID and URL. It stores those values and published_at on schedules, clears retry/lease/error fields, and transitions to published. A failure stores a short sanitized error code and transitions to failed.
+
+## Supported publishing capability
+
+LinkedIn is mock-only. The publish task explicitly constructs LinkedInMockAdapter. The adapter returns simulated results; its returned ID and the worker-created LinkedIn-style URL are not evidence of an externally published post.
+
+YouTube and Instagram live publishing are unsupported. The worker rejects a non-LinkedIn platform before constructing an adapter. It does not fall back from a live adapter to a mock adapter.
+
+## Manual task entry points
+
+The API process does not invoke these tasks. No publishing dispatcher, polling loop, Celery Beat entry, or other automatic publishing trigger is configured.
+
+An operator can explicitly invoke one persisted schedule:
+
+    celery -A app.workers.celery_app:celery_app call app.workers.publishing.publish_schedule --args='["aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"]'
+
+A retry invocation accepts only the persisted schedule ID. The worker reads the retained retry fence from that schedule; callers do not provide a token:
+
+    celery -A app.workers.celery_app:celery_app call app.workers.publishing.retry_failed_schedule --args='["aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"]'
+
+When eligible, the retry task calls retry_failed_publication. That RPC verifies the failed draft, approval, retry due time, attempt limit and retained token, then consumes the token and changes failed to scheduled atomically. Only after that succeeds does the task run the normal claim-and-publish path, which creates a fresh lease token.
+
+Retry task prechecks return retry_not_due, retry_exhausted, or retry_unavailable for missing/invalid state. The database RPC remains authoritative if state changes after the read. SQLSTATE results are sanitized: 40001 maps to retry_conflict, P0001 to approval_rejected, P0002 to schedule_missing, and other or missing codes to database_error. Raw database messages and details are not included.
+
+After the retry RPC returns `status=scheduled`, `execute_retry()` reports one of these worker-helper outcomes:
+
+- `retry_published`: the normal publication path acquired a fresh claim and returned `status=published`. Publication is confirmed by the worker result.
+- `retry_scheduled_not_claimed`: the retry transition succeeded, but the subsequent claim returned no schedule. Publication is not confirmed; an operator may invoke `publish_schedule` again to attempt a claim. No automatic retry is started.
+- `retry_publication_failed`: the retry transition succeeded, but the subsequent publication path did not return `status=published`. The result includes only an allowlisted `publication_status` and, when available, a sanitized `error_code`. For `publication_status=persistence_pending`, the mock provider returned success but local persistence failed, so the final persisted result is uncertain and requires reconciliation.
+
+These are `execute_retry()` helper outcomes after a successful retry transition. They are separate from the underlying `retry_failed_publication` RPC result (`status=scheduled`) and from its sanitized error outcomes.
+
+## Attempt counting and retry policy
+
+The schedules.attempts value counts total claims, including the initial attempt. YOUTUBE_SYNC_MAX_RETRIES is currently reused as the worker retry budget; its default is 5 and its allowed maximum is 20. The worker calculates the total-attempt budget as configured retries plus one. Retry delays use bounded exponential backoff with jitter. Only AdapterRateLimitError is retried by this worker; other handled adapter failures and unsupported platforms are terminal.
+
+The SQL RPC accepts a bounded p_max_attempts value from 1 through 21 and caps the database-wide total at 21 claims. The RPC default is 6, matching the default five retries plus the initial attempt. The worker passes its configured total explicitly. An eligible retry must be invoked manually after next_attempt_at. There is no automatic retry dispatch.
+
+## Representative outcomes
+
+A successful mock publication returns this worker result:
+
+    {"status":"published","provider_post_id":"mock-linkedin-published"}
+
+The finish RPC persists provider_post_id, published_url, published_at and a cleared last_error on the schedule. The example fixture separates the worker result from persisted schedule fields.
+
+A retryable rate-limit failure returns a worker result such as:
+
+    {"status":"retry_scheduled","delay_seconds":45.0}
+
+The finish RPC records failed status, last_error=rate_limited, and a future next_attempt_at while retaining the retry fence with a NULL lease expiry. The token is intentionally omitted from examples and task results.
+
+When the configured attempt budget is exhausted, the worker returns:
+
+    {"status":"failed","error_code":"retry_exhausted"}
+
+The terminal finish clears the lease and retry time. It does not make the schedule claimable again.
+
+## Ambiguous persistence and deployment limits
+
+If mock publication succeeds but result persistence fails, the worker returns persistence_pending with the provider ID and logs only a generic warning. It does not immediately publish again. The schedule may remain publishing with lease state; even an expired lease is not automatically reclaimed because the provider result is ambiguous. Reconciliation is required before another attempt.
+
+These fixtures and tests are representative source-level examples. Migration 0026 has not been applied or integration-tested against PostgreSQL as part of this documentation update. Database lock/concurrency behavior and real provider behavior remain unverified. There is no live provider integration for the mock-only LinkedIn path.
