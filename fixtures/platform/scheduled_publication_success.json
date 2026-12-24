@@ -1,0 +1,19 @@
+{
+  "scenario": "linkedin_mock_success",
+  "task": "app.workers.publishing.publish_schedule",
+  "task_args": [
+    "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+  ],
+  "worker_result": {
+    "status": "published",
+    "provider_post_id": "mock-linkedin-published"
+  },
+  "persisted_schedule": {
+    "provider_post_id": "mock-linkedin-published",
+    "published_url": "https://www.linkedin.com/feed/update/mock-linkedin-published/",
+    "published_at": "2026-12-20T10:00:00+00:00",
+    "attempts": 1,
+    "last_error": null
+  },
+  "is_mock": true
+}

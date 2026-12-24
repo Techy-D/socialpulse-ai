@@ -1,0 +1,22 @@
+{
+  "scenario": "linkedin_mock_terminal_failure",
+  "task": "app.workers.publishing.publish_schedule",
+  "task_args": [
+    "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
+  ],
+  "worker_result": {
+    "status": "failed",
+    "error_code": "retry_exhausted"
+  },
+  "finish_rpc_result": {
+    "status": "failed",
+    "retry_at": null,
+    "retryable": false
+  },
+  "persisted_schedule": {
+    "attempts": 6,
+    "last_error": "retry_exhausted",
+    "next_attempt_at": null,
+    "lease_expires_at": null
+  }
+}
