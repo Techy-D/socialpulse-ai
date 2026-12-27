@@ -157,7 +157,7 @@ def test_require_workspace_returns_503_when_check_unavailable(monkeypatch):
 class _CallbackHarness:
     """Patches the callback's collaborators and records the order of calls."""
 
-    def __init__(self, monkeypatch, *, membership):
+    def __init__(self, monkeypatch, *, membership, role="owner"):
         self.events: list[str] = []
         self.membership_args: tuple | None = None
         consumed = ConsumedOAuthState(
@@ -177,6 +177,9 @@ class _CallbackHarness:
                 raise membership
             return membership
 
+        async def fake_role(user_id, workspace_id):
+            return role
+
         async def fake_exchange(*, code, code_verifier):
             self.events.append("exchange")
             return GoogleTokens("access", "refresh", "2026-12-10T12:00:00+00:00")
@@ -195,6 +198,7 @@ class _CallbackHarness:
         monkeypatch.setattr(oauth_api, "_ensure_callback_ready", lambda: None)
         monkeypatch.setattr(oauth_api, "consume_oauth_state", fake_consume)
         monkeypatch.setattr(oauth_api, "verify_workspace_membership", fake_verify)
+        monkeypatch.setattr(oauth_api, "get_workspace_member_role", fake_role)
         monkeypatch.setattr(oauth_api, "exchange_code_for_tokens", fake_exchange)
         monkeypatch.setattr(oauth_api, "fetch_youtube_channel", fake_channel)
         monkeypatch.setattr(oauth_api, "find_social_account_id", fake_find)
@@ -252,3 +256,13 @@ def test_callback_skips_membership_check_when_google_reports_error(monkeypatch):
 
     assert exc_info.value.status_code == 400
     assert harness.events == ["consume"]
+
+
+def test_callback_rejects_lowered_role_before_exchange(monkeypatch):
+    harness = _CallbackHarness(monkeypatch, membership=True, role="member")
+
+    with pytest.raises(HTTPException) as exc_info:
+        harness.call()
+
+    assert exc_info.value.status_code == 403
+    assert harness.events == ["consume", "verify"]
