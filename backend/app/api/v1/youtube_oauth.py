@@ -9,7 +9,8 @@ from pydantic import BaseModel
 from app.core.auth import (
     WorkspaceMembershipCheckError,
     get_current_user,
-    require_workspace,
+    get_workspace_member_role,
+    require_workspace_roles,
     verify_workspace_membership,
 )
 from app.core.config import settings
@@ -44,6 +45,7 @@ router = APIRouter(
     prefix="/workspaces/{workspace_id}/youtube/oauth",
     tags=["youtube"],
 )
+require_account_admin = require_workspace_roles("owner", "admin")
 
 # Google redirects the browser to one fixed URI, so the callback cannot carry
 # the workspace in its path. The workspace comes from the consumed OAuth state.
@@ -64,7 +66,7 @@ class CallbackResponse(BaseModel):
 @router.post("/authorize", response_model=AuthorizationUrlResponse)
 async def start_youtube_oauth(
     response: Response,
-    workspace_id: Annotated[UUID, Depends(require_workspace)],
+    workspace_id: Annotated[UUID, Depends(require_account_admin)],
     current_user: Annotated[dict, Depends(get_current_user)],
 ):
     try:
@@ -159,6 +161,16 @@ async def youtube_oauth_callback(
     if not is_member:
         logger.warning("YouTube OAuth callback rejected: user is no longer a workspace member")
         raise _fail(403, "Not a member of this workspace")
+
+    # The role may also have been lowered since the flow began.
+    try:
+        role = await get_workspace_member_role(consumed.user_id, consumed.workspace_id)
+    except WorkspaceMembershipCheckError:
+        raise _fail(503, "Could not verify workspace access") from None
+
+    if role not in ("owner", "admin"):
+        logger.warning("YouTube OAuth callback rejected: insufficient workspace role")
+        raise _fail(403, "Insufficient workspace permissions")
 
     try:
         tokens = await exchange_code_for_tokens(

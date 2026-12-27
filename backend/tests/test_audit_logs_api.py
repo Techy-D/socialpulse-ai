@@ -1,4 +1,3 @@
-
 import json
 from pathlib import Path
 from types import SimpleNamespace
@@ -8,16 +7,11 @@ import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
-from app.core.auth import require_workspace
+from app.api.v1.audit_logs import require_audit_reader
 from app.db.supabase_client import get_supabase_client
 from app.main import app
 
-FIXTURE_PATH = (
-    Path(__file__).resolve().parents[2]
-    / "fixtures"
-    / "platform"
-    / "audit_logs.json"
-)
+FIXTURE_PATH = Path(__file__).resolve().parents[2] / "fixtures" / "platform" / "audit_logs.json"
 FIXTURE = json.loads(FIXTURE_PATH.read_text(encoding="utf-8"))
 WORKSPACE_ID = FIXTURE["workspace_id"]
 ENDPOINT = f"/api/v1/workspaces/{WORKSPACE_ID}/audit-logs"
@@ -51,11 +45,8 @@ class FakeAuditQuery:
         return self
 
     def execute(self):
-        filtered = [
-            row for row in self.rows
-            if row["workspace_id"] == self.workspace_id
-        ]
-        return SimpleNamespace(data=filtered[self.start:self.end + 1])
+        filtered = [row for row in self.rows if row["workspace_id"] == self.workspace_id]
+        return SimpleNamespace(data=filtered[self.start : self.end + 1])
 
 
 class FakeSupabase:
@@ -72,7 +63,7 @@ class FakeSupabase:
 @pytest.fixture
 def seeded_client():
     fake_db = FakeSupabase(FIXTURE["items"])
-    app.dependency_overrides[require_workspace] = lambda: UUID(WORKSPACE_ID)
+    app.dependency_overrides[require_audit_reader] = lambda: UUID(WORKSPACE_ID)
     app.dependency_overrides[get_supabase_client] = lambda: fake_db
 
     with TestClient(app) as test_client:
@@ -122,7 +113,7 @@ def test_audit_logs_rejects_non_members(monkeypatch):
     def reject_workspace():
         raise HTTPException(status_code=403, detail="Not a workspace member")
 
-    app.dependency_overrides[require_workspace] = reject_workspace
+    app.dependency_overrides[require_audit_reader] = reject_workspace
     app.dependency_overrides[get_supabase_client] = lambda: FakeSupabase([])
 
     try:
