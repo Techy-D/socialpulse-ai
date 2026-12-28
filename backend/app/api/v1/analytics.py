@@ -125,7 +125,6 @@ def _load_posts(client, account_ids: list[str]) -> list[dict]:
         start += POSTS_PAGE_SIZE
 
 
-
 def _load_posts(client, account_ids: list[str]) -> list[dict]:
     """Load posts belonging to the supplied workspace account IDs."""
     if not account_ids:
@@ -198,9 +197,9 @@ def _load_product(client, workspace_id: UUID, product_id: UUID):
 
     return next(
         (
-            row for row in rows
-            if isinstance(row, dict)
-            and str(row.get("workspace_id")) == str(workspace_id)
+            row
+            for row in rows
+            if isinstance(row, dict) and str(row.get("workspace_id")) == str(workspace_id)
         ),
         None,
     )
@@ -215,10 +214,7 @@ def _load_workspace_content_posts(client, workspace_id: UUID) -> list[dict]:
 
     posts = _load_posts_with_content(client, list(accounts))
 
-    return [
-        post for post in posts
-        if str(post.get("social_account_id")) in accounts
-    ]
+    return [post for post in posts if str(post.get("social_account_id")) in accounts]
 
 
 def _in_period(
@@ -227,8 +223,6 @@ def _in_period(
     end: date | None,
     tz: ZoneInfo,
 ) -> bool:
-
-
     """Inclusive check on the local calendar date of published_at."""
     if start is None and end is None:
         return True
@@ -389,7 +383,10 @@ async def get_posting_strategy(
     explanation = None
 
     try:
-        explanation = await generate_strategy_explanation(analysis)
+        explanation = await generate_strategy_explanation(
+            analysis,
+            workspace_id=workspace_id,
+        )
 
     except Exception as exc:  # noqa: BLE001 - any LLM failure must not hide the analysis
         # Log only the type: messages can carry provider details or model output.
@@ -426,10 +423,7 @@ def get_product_performance(
         )
 
     posts = _load_workspace_content_posts(client, workspace_id)
-    matched = [
-        post for post in posts
-        if product_matches_post(product, post.get("content"))
-    ]
+    matched = [post for post in posts if product_matches_post(product, post.get("content"))]
 
     return build_performance_result(
         subject_type="product",
@@ -455,10 +449,7 @@ def get_topic_performance(
     client = get_supabase_client()
     posts = _load_workspace_content_posts(client, workspace_id)
 
-    matched = [
-        post for post in posts
-        if topic_matches_post(clean_topic, post.get("content"))
-    ]
+    matched = [post for post in posts if topic_matches_post(clean_topic, post.get("content"))]
 
     return build_performance_result(
         subject_type="topic",
