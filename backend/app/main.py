@@ -5,7 +5,10 @@ from app.api.v1.opportunity_routes import router as opportunity_router
 from app.api.v1.product_relevance_routes import router as product_relevance_router
 from app.api.v1.router import api_router
 from app.core.config import settings
+from app.core.log_redaction import install_log_redaction
 from app.core.rate_limit import ApiRateLimitMiddleware
+
+install_log_redaction()
 
 app = FastAPI(title="SocialPulse AI API", version="0.1.0")
 

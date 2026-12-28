@@ -799,7 +799,7 @@ Engagement-drop alerts are not included in this implementation.
 
 ### GET /api/v1/workspaces/{workspace_id}/audit-logs
 
-Returns audit events for a workspace the authenticated user belongs to.
+Returns audit events. Only workspace owners and admins can call it.
 
 Query parameters:
 - `limit`: integer, 1–100; default 50.
@@ -839,26 +839,34 @@ Example response:
 
 Errors:
 - `401`: missing or invalid authentication.
-- `403`: user is not a workspace member.
+- `403`: not a member, or the role is `member` (`Insufficient workspace permissions`).
 - `422`: invalid pagination parameters.
 - `503`: workspace membership cannot be verified.
 
-### Rate limiting
+### YouTube connection
 
-API requests exceeding the configured per-process limit receive HTTP 429:
+`POST /api/v1/workspaces/{workspace_id}/youtube/oauth/authorize` is limited to owners and admins. The callback checks the role again before exchanging the code.
 
 ```json
-{
-  "detail": "Rate limit exceeded. Try again later."
-}
+{"detail": "Insufficient workspace permissions"}
 ```
 
-The response includes a `Retry-After` header.
+### Rate limiting
+
+Two fixed 60-second windows per client IP: one per route (UUIDs and numbers in the path count as the same route) and one across all `/api/v1/` routes. Exceeding either returns 429 with `Retry-After`:
+
+```json
+{"detail": "Rate limit exceeded. Try again later."}
+```
 
 Configuration:
-- `RATE_LIMIT_REQUESTS_PER_MINUTE`: default 120; minimum 1; maximum 10000.
+- `RATE_LIMIT_REQUESTS_PER_MINUTE`: per route; default 120; 1 to 10000.
+- `RATE_LIMIT_IP_REQUESTS_PER_MINUTE`: across routes; default 600; 1 to 100000.
+The limiter is process-local and does not provide a shared quota across multiple workers. Behind a proxy, start uvicorn with `--proxy-headers --forwarded-allow-ips=<proxy IP>`.
 
-The limiter is process-local and does not provide a shared quota across multiple workers.
+### Log redaction
+
+Bearer tokens, JWTs, common API key formats, configured secrets, OAuth `code`/`state` query values and connection-URL passwords are replaced with `[REDACTED]` in messages, arguments, `extra` fields and tracebacks, for the API and Celery. It is pattern-based: a secret in an unknown format would not be caught.
 
 # Day 9: Scheduled publication worker
 
@@ -943,5 +951,6 @@ The terminal finish clears the lease and retry time. It does not make the schedu
 ## Ambiguous persistence and deployment limits
 
 If mock publication succeeds but result persistence fails, the worker returns persistence_pending with the provider ID and logs only a generic warning. It does not immediately publish again. The schedule may remain publishing with lease state; even an expired lease is not automatically reclaimed because the provider result is ambiguous. Reconciliation is required before another attempt.
+
 
 These fixtures and tests are representative source-level examples. Migration 0026 has not been applied or integration-tested against PostgreSQL as part of this documentation update. Database lock/concurrency behavior and real provider behavior remain unverified. There is no live provider integration for the mock-only LinkedIn path.

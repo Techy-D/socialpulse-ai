@@ -7,6 +7,9 @@ import ssl
 from celery import Celery
 
 from app.core.config import settings
+from app.core.log_redaction import install_log_redaction
+
+install_log_redaction()
 
 DISPATCH_TASK_NAME = "app.workers.youtube_sync.dispatch_youtube_syncs"
 SYNC_TASK_NAME = "app.workers.youtube_sync.sync_youtube_account"
