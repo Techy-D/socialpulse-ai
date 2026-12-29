@@ -99,9 +99,7 @@ async def test_precedence_and_contrast_routes_ambiguous_case_to_gateway():
     async def fake_generate(messages, **kwargs):
         called.append((messages, kwargs))
         return {
-            "content": json.dumps(
-                {"status": "classified", "intent_label": "suggestion"}
-            ),
+            "content": json.dumps({"status": "classified", "intent_label": "suggestion"}),
             "model": "fake-model",
         }
 
@@ -339,3 +337,33 @@ async def test_non_string_text_is_unresolved_and_sentiment_is_not_an_input():
     result = await FeedbackIntentClassifier().classify(None, "en")
     assert result.intent_label is None
     assert result.failure_reason == "text must be a string"
+
+
+def test_local_response_without_usage_succeeds_with_tracing(monkeypatch):
+    import asyncio
+
+    from app.llm import gateway
+
+    response = {"content": "ok", "provider": "ollama", "model": "local-model"}
+    original = dict(response)
+    ended = {}
+
+    async def fake_generate_local(messages, **kwargs):
+        return response
+
+    def fake_start_observation(name, **kwargs):
+        return name
+
+    def fake_end_observation(observation, **kwargs):
+        ended[observation] = kwargs
+
+    monkeypatch.setattr(gateway, "generate_local", fake_generate_local)
+    monkeypatch.setattr(gateway, "start_observation", fake_start_observation)
+    monkeypatch.setattr(gateway, "end_observation", fake_end_observation)
+
+    result = asyncio.run(gateway.generate([{"role": "user", "content": "hi"}], provider="ollama"))
+
+    assert result is response
+    assert result == original
+    assert ended["llm.ollama"]["usage"] == {}
+    assert "error" not in ended["llm.ollama"]

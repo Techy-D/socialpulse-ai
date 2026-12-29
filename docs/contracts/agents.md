@@ -1,4 +1,3 @@
-
 # SocialPulse AI — Agents Module Contract
 
 ## Day 7 — Compliance and brand safety
@@ -218,6 +217,50 @@ except TokenBudgetExceededError as error:
 # .env
 LLM_MAX_COMPLETION_TOKENS=2048
 ```
+
+## LLM Tracing (Langfuse)
+
+`generate()` can send traces to Langfuse (Python SDK v5). Tracing is off by default.
+Self-hosted Langfuse must be version 4.59.0 or later.
+
+### Configuration
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `LANGFUSE_ENABLED` | `false` | Turns tracing on |
+| `LANGFUSE_PUBLIC_KEY` | empty | Project public key |
+| `LANGFUSE_SECRET_KEY` | empty | Project secret key |
+| `LANGFUSE_BASE_URL` | empty | Empty uses the SDK default (Langfuse Cloud EU) |
+
+### Trace structure
+
+Each request creates an `llm.generate` span with one child generation per attempt:
+`llm.cloud`, `llm.ollama`, or both when the local fallback runs.
+
+| Observation | Recorded |
+|---|---|
+| `llm.generate` | `task`, `success`; on success also final `provider`, `model`, `fallback_used` |
+| `llm.cloud`, `llm.ollama` | `task`, `provider`, `model`, `is_fallback`, `success`, token usage when known |
+
+A failed observation also has level `ERROR` and `error_type` (the exception class name).
+LiteLLM's own retries and cloud fallbacks happen inside one `llm.cloud` generation, which
+reports the provider and model that answered. If none answered, `provider` is `unknown` and
+`model` is the router entry. A failed Ollama attempt has no token usage, except the completion
+count on token-limit errors.
+
+### Privacy
+
+Prompts, generated content, images, exception messages, stack traces, credentials and user or
+workspace identifiers are never sent. `task` is sent as given, so it must stay a fixed
+identifier. The client uses its own OpenTelemetry provider and exports only Langfuse SDK spans.
+Do not enable LiteLLM's Langfuse callbacks or add `@observe` to code that handles user data,
+because those bypass these guarantees.
+
+### Failure behaviour
+
+A missing package, missing credentials, or a setup or recording error never fails an LLM
+request. Spans are exported in the background and may be lost if Langfuse is unreachable or
+the process is killed. Calls made directly to `generate_local()` are not traced.
 
 ## Local Model Support
 
@@ -756,3 +799,122 @@ Example edit request:
 ```
 
 The response contains the same `id`, updated `content`, lifecycle `status`, and incremented `content_revision`. Client-supplied review context does not supply the forbidden-claim policy: opportunity-linked drafts rebuild context from stored opportunity/product data and workspace brand-safety settings; standalone drafts use stored workspace name and safety settings. Each revision has a separate LangGraph checkpoint thread (`content-draft:<draft UUID>` for revision 1, then `content-draft:<draft UUID>:revision:<n>`). Approval verifies the persisted revision and platform content against that checkpoint before accepting its compliance result. If an edit or regeneration is persisted but review setup fails, retry using the same expected revision; an identical retry does not create another version. A failed initial review setup returns the draft ID so `POST .../{draft_id}/review` can recover without creating another version.
+
+## Agent orchestration — Day 12 (`backend/app/llm/agents/agent_orchestration_graph.py`)
+
+A LangGraph workflow that runs any combination of diagnosis explanation, trend
+explanation and multi-platform content generation. It is an internal callable
+workflow, separate from `content_graph.py`: it does not persist drafts, publish
+content, run compliance checks or request approval.
+
+Entry point: `await run_agent_orchestration(request)`.
+
+### Request: `OrchestrationRequest`
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `diagnosis` | `dict` or none | Computed diagnosis, validated by the diagnosis agent |
+| `trend` | `TrendInput` or none | `classification`, optional `sentiment` |
+| `content` | `ContentGenerationRequest` or none | See "Multi-Platform Content Generation Agent" |
+| `provider` | `"cloud"` (default) or `"ollama"` | Applies to every branch |
+| `workspace_id` | UUID or none | Passed to all three agents |
+| `cache` | `LLMResponseCache` or none | Passed to all three agents |
+
+At least one of `diagnosis`, `trend` or `content` is required. Otherwise
+construction fails with a validation error and no model is called.
+
+### Usage
+
+`cache` is an `LLMResponseCache` implementation supplied by the caller.
+
+```python
+from uuid import UUID
+
+from app.llm.agents.agent_orchestration_graph import (
+    OrchestrationRequest,
+    run_agent_orchestration,
+)
+from app.llm.schemas.content_generation import ContentGenerationRequest
+
+
+async def draft_for_workspace(workspace_id: UUID, cache):
+    request = OrchestrationRequest(
+        content=ContentGenerationRequest(
+            brand_profile={"brand_name": "Vivid Artworks"},
+            topic="handmade jewellery",
+        ),
+        provider="cloud",
+        workspace_id=workspace_id,
+        cache=cache,
+    )
+    return await run_agent_orchestration(request)
+```
+
+The caller is responsible for confirming access to `workspace_id` before
+running the workflow.
+
+### Result: `OrchestrationResult`
+
+- `requested`, `succeeded`, `failed`: capability names.
+- `status`: `succeeded`, `partial` or `failed`, over requested capabilities.
+- `diagnosis`, `trend`, `content`: each has `status` (`succeeded`, `failed` or
+  `skipped`), `result` (only when succeeded) and `error_type` (exception class
+  name, only when failed).
+- Content results hold `drafts`, `provider`, `model`, `usage` and
+  `fallback_used`.
+
+### Execution and failures
+
+Requested branches run concurrently. A failed branch does not stop the others.
+Cancellation raises `asyncio.CancelledError` and returns no result.
+
+### Providers
+
+Gateway routing, retries and fallback are unchanged (see "Provider Routing" and
+"Local Model Support"). `requested_provider` is what was asked for, not
+necessarily what answered. Only content results report the provider that
+answered; the diagnosis and trend agents do not expose it.
+
+### Caching
+
+The diagnosis, trend and content agents all support response caching. It is
+available only when all of the following hold:
+
+- `provider` is `cloud`.
+- A valid `workspace_id` is supplied.
+- A `cache` implementation is supplied.
+
+Ollama requests bypass the cache.
+
+Caching is best-effort. A cache failure does not break generation.
+
+Entries are isolated by workspace, so one workspace is not served another
+workspace's cached response. Cache keys are built from inputs related to the
+prompt, model, task and response schema, so a change to these inputs does not
+reuse the earlier entry.
+
+This response cache is separate from `image_analysis_cache`.
+
+### Tracing
+
+The gateway's Langfuse tracing covers model-generation attempts from all three
+agents, when `LANGFUSE_ENABLED` is true. The graph adds no observation of its
+own. A response served from the cache involves no model-generation attempt.
+
+Tracing is metadata-only. Prompts, generated content, images, exception
+messages, stack traces, credentials and user or workspace identifiers are never
+sent. See "LLM Tracing (Langfuse)" for the recorded fields and failure
+behaviour.
+
+Independently of Langfuse, the graph disables LangSmith tracing for its run.
+
+### Token budgets
+
+The gateway enforces `llm_max_completion_tokens` on each cloud and Ollama
+generation request. `TokenBudgetExceededError` and `OutputTruncatedError` are
+not retried and are not sent to the local fallback. As a branch failure, either
+one is reported in that branch's `error_type`. See "Completion Token Limit" for
+the checks and their limitations.
+
+The limit applies to each request separately. Aggregate token budgeting across
+an orchestration run is not implemented.
