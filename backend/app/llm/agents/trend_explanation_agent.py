@@ -1,6 +1,7 @@
 import asyncio
 import dataclasses
 import json
+import logging
 import math
 from collections.abc import Mapping
 from datetime import date, datetime
@@ -12,6 +13,7 @@ from uuid import UUID
 from app.core.config import settings
 from app.llm.gateway import generate
 from app.llm.prompts.loader import build_prompt_messages
+from app.llm.router import PRIMARY_MODEL
 from app.llm.schemas.trend_explanation import (
     INSUFFICIENT_EVIDENCE_NOTICE,
     MAX_RISK_REASON_LENGTH,
@@ -20,7 +22,6 @@ from app.llm.schemas.trend_explanation import (
     is_inconclusive,
     uses_fallback,
 )
-from app.llm.router import PRIMARY_MODEL
 from app.nlp.trend_models import TrendClassification
 from app.nlp.trend_sentiment import DISTRIBUTION_LABELS, TrendSentimentResult
 from app.services.llm_response_cache import (
@@ -28,6 +29,8 @@ from app.services.llm_response_cache import (
     LLMResponseCache,
     build_cache_key,
 )
+
+logger = logging.getLogger(__name__)
 
 TASK = "trend_explanation"
 # Matches the template in prompts/v1. Change it together with the template.
@@ -103,7 +106,8 @@ async def generate_trend_explanation(
 ) -> TrendExplanation:
     """Explain computed trend results without recalculating them.
 
-    Raises ``ValueError`` if an input is malformed, or if the response fails
+    Raises ``TypeError`` if an input has the wrong type, and ``ValueError`` if
+    an input is otherwise malformed, or if the response fails
     schema validation or departs from the source results. Gateway errors
     propagate unchanged.
 
@@ -176,19 +180,19 @@ async def _read_cache(
     """Return a validated hit, or None so that the gateway is called."""
     try:
         entry = await asyncio.to_thread(cache.get, workspace_id, cache_key)
-    except Exception:
+    except Exception:  # noqa: BLE001 - any backend failure is a miss
         return None
     if entry is None:
         return None
 
     try:
         return _parse_explanation(entry.content, payload)
-    except Exception:
+    except Exception:  # noqa: BLE001 - any bad entry is regenerated
         # A bad entry would otherwise be served again until it expires.
         try:
             await asyncio.to_thread(cache.delete, workspace_id, cache_key)
-        except Exception:
-            pass
+        except Exception as exc:  # noqa: BLE001 - deletion is best-effort
+            _log_cache_failure("delete", exc)
         return None
 
 
@@ -220,8 +224,18 @@ async def _write_cache(
             task=TASK,
             prompt_version=PROMPT_VERSION,
         )
-    except Exception:
-        pass
+    except Exception as exc:  # noqa: BLE001 - a failed write must not fail generation
+        _log_cache_failure("write", exc)
+
+
+def _log_cache_failure(operation: str, exc: Exception) -> None:
+    # Only the type: messages can carry model output or identifiers.
+    logger.warning(
+        "%s cache %s failed: %s",
+        TASK,
+        operation,
+        type(exc).__name__,
+    )
 
 
 def _build_user_request(payload: Mapping[str, Any]) -> str:
@@ -256,7 +270,7 @@ def _build_user_request(payload: Mapping[str, Any]) -> str:
 
 def _classification_payload(classification: TrendClassification) -> dict[str, Any]:
     if not isinstance(classification, TrendClassification):
-        raise ValueError("classification must be a TrendClassification")
+        raise TypeError("classification must be a TrendClassification")
 
     data = _json_safe(classification.to_dict())
     missing = [name for name in _CLASSIFICATION_FIELDS if name not in data]
@@ -270,7 +284,7 @@ def _classification_payload(classification: TrendClassification) -> dict[str, An
     if not isinstance(data["query"], str) or not data["query"].strip():
         raise ValueError("classification query must be a non-empty string")
     if not isinstance(data["fallback_used"], bool):
-        raise ValueError("classification fallback_used must be a boolean")
+        raise TypeError("classification fallback_used must be a boolean")
 
     if data["data_quality_score"] is not None:
         _check_number(data["data_quality_score"], "data_quality_score")
@@ -283,7 +297,7 @@ def _check_indicators(indicators: Any) -> None:
     if indicators is None:
         return
     if not isinstance(indicators, dict):
-        raise ValueError("classification indicators must be a mapping")
+        raise TypeError("classification indicators must be a mapping")
 
     for name in _NUMERIC_INDICATORS:
         value = indicators.get(name)
@@ -298,7 +312,7 @@ def _check_indicators(indicators: Any) -> None:
 def _sentiment_payload(sentiment: TrendSentimentResult) -> dict[str, Any]:
     """Validate the sentiment result and copy it without the risk score."""
     if not isinstance(sentiment, Mapping):
-        raise ValueError("sentiment must be a TrendSentimentResult")
+        raise TypeError("sentiment must be a TrendSentimentResult")
 
     data = _json_safe(sentiment)
     _check_keys(data, _SENTIMENT_FIELDS, "sentiment")
@@ -316,7 +330,7 @@ def _sentiment_payload(sentiment: TrendSentimentResult) -> dict[str, Any]:
 
     skipped = data["skipped"]
     if not isinstance(skipped, dict):
-        raise ValueError("sentiment skipped must be a mapping")
+        raise TypeError("sentiment skipped must be a mapping")
     for count in skipped.values():
         _check_count(count, "skipped")
 
@@ -364,7 +378,7 @@ def _check_mixed(mixed: Any, distribution: Mapping[str, Any], analyzed: int) -> 
     _check_keys(mixed, ("is_mixed", "count", "proportion"), "mixed")
 
     if not isinstance(mixed["is_mixed"], bool):
-        raise ValueError("sentiment mixed.is_mixed must be a boolean")
+        raise TypeError("sentiment mixed.is_mixed must be a boolean")
     _check_count(mixed["count"], "mixed")
 
     # As defined by _mixed_reaction() in app.nlp.trend_sentiment.
@@ -401,7 +415,7 @@ def _check_keys(value: Any, expected: tuple[str, ...], name: str) -> None:
 def _check_number(value: Any, name: str) -> None:
     # bool is a subclass of int, so it has to be rejected explicitly.
     if isinstance(value, bool) or not isinstance(value, (int, float)):
-        raise ValueError(f"{name} must be a finite number")
+        raise TypeError(f"{name} must be a finite number")
     try:
         finite = math.isfinite(value)
     except OverflowError:

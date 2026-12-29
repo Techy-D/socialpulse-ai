@@ -221,7 +221,7 @@ async def test_unvalidated_empty_request_is_rejected(agents):
 
 @pytest.mark.asyncio
 async def test_non_request_object_is_rejected(agents):
-    with pytest.raises(ValueError):
+    with pytest.raises(TypeError):
         await orch.run_agent_orchestration({"diagnosis": {}})
 
     for mock in agents.values():
@@ -471,8 +471,8 @@ async def test_all_agents_receive_workspace_and_cache(agents, has_workspace, has
 # --- 7. Content response parsing -------------------------------------------
 
 
-def assert_rejected(response, message):
-    with pytest.raises(ValueError) as info:
+def assert_rejected(response, message, error=ValueError):
+    with pytest.raises(error) as info:
         orch._parse_content_response(response, "cloud")
 
     matches = str(info.value) == message
@@ -482,7 +482,7 @@ def assert_rejected(response, message):
 
 @pytest.mark.parametrize("response", [None, "text", 1, [], ()])
 def test_non_mapping_response(response):
-    assert_rejected(response, "content gateway response must be a mapping")
+    assert_rejected(response, "content gateway response must be a mapping", TypeError)
 
 
 @pytest.mark.parametrize("field", ["content", "provider", "model"])
@@ -517,14 +517,14 @@ def test_supported_provider(drafts, provider):
 
 @pytest.mark.parametrize("usage", [None, [], "usage", 3])
 def test_usage_must_be_a_mapping(usage):
-    assert_rejected(envelope(usage=usage), "content gateway 'usage' must be a mapping")
+    assert_rejected(envelope(usage=usage), "content gateway 'usage' must be a mapping", TypeError)
 
 
 def test_missing_usage():
     response = envelope()
     del response["usage"]
 
-    assert_rejected(response, "content gateway 'usage' must be a mapping")
+    assert_rejected(response, "content gateway 'usage' must be a mapping", TypeError)
 
 
 TOKEN_FIELDS = ["prompt_tokens", "completion_tokens", "total_tokens"]

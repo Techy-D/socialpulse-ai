@@ -12,7 +12,7 @@ import re
 import threading
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol
 from uuid import UUID
 
@@ -107,7 +107,7 @@ def build_cache_key(
             allow_nan=False,
         )
         return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 - best-effort cache
         _log_failure("key", exc)
         return None
 
@@ -151,7 +151,7 @@ class MemoryLLMResponseCache:
                     return None
 
                 return response
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - best-effort cache
             _log_failure("get", exc)
             return None
 
@@ -181,7 +181,7 @@ class MemoryLLMResponseCache:
                 self._entries[key] = (expires_at, response)
                 while len(self._entries) > self._max_entries:
                     del self._entries[next(iter(self._entries))]
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - best-effort cache
             _log_failure("set", exc)
 
     def delete(self, workspace_id: str | UUID, cache_key: str) -> None:
@@ -189,7 +189,7 @@ class MemoryLLMResponseCache:
             key = (_workspace(workspace_id), _cache_key(cache_key))
             with self._lock:
                 self._entries.pop(key, None)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - best-effort cache
             _log_failure("delete", exc)
 
 
@@ -225,7 +225,7 @@ class SupabaseLLMResponseCache:
                 .execute()
             )
             return _parse_rows(result.data)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - best-effort cache
             _log_failure("get", exc)
             return None
 
@@ -261,7 +261,7 @@ class SupabaseLLMResponseCache:
             self._client.table(TABLE_NAME).upsert(
                 row, on_conflict="workspace_id,cache_key"
             ).execute()
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - best-effort cache
             _log_failure("set", exc)
 
     def delete(self, workspace_id: str | UUID, cache_key: str) -> None:
@@ -276,12 +276,12 @@ class SupabaseLLMResponseCache:
                 .eq("cache_key", key)
                 .execute()
             )
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - best-effort cache
             _log_failure("delete", exc)
 
 
 def _utc_now() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def _now(clock: Clock) -> datetime:

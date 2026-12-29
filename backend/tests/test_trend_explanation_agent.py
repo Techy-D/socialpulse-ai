@@ -3,7 +3,7 @@
 import copy
 import json
 from dataclasses import dataclass
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from enum import Enum
 
@@ -303,7 +303,7 @@ async def test_response_departing_from_source_is_rejected(llm):
 
 @pytest.mark.asyncio
 async def test_invalid_input_stops_before_prompt_and_gateway(llm):
-    with pytest.raises(ValueError):
+    with pytest.raises(TypeError):
         await agent.generate_trend_explanation(object())
 
     assert llm.prompt_calls == []
@@ -315,7 +315,7 @@ async def test_invalid_input_stops_before_prompt_and_gateway(llm):
 
 @pytest.mark.parametrize("value", [None, {}, "growing", classification_data()])
 def test_rejects_non_classification(value):
-    with pytest.raises(ValueError, match="must be a TrendClassification"):
+    with pytest.raises(TypeError, match="must be a TrendClassification"):
         agent._classification_payload(value)
 
 
@@ -349,8 +349,17 @@ def test_rejects_missing_classification_field(field):
 )
 def test_rejects_invalid_classification_value(overrides, message):
     stub = StubClassification(classification_data(**overrides))
+    # Wrong types raise TypeError; wrong values raise ValueError.
+    wrong_type = message in (
+        "fallback_used must be a boolean",
+        "indicators must be a mapping",
+    ) or (
+        message == "data_quality_score must be a finite"
+        and isinstance(overrides["data_quality_score"], (bool, str))
+    )
+    error = TypeError if wrong_type else ValueError
 
-    with pytest.raises(ValueError, match=message):
+    with pytest.raises(error, match=message):
         agent._classification_payload(stub)
 
 
@@ -358,7 +367,10 @@ def test_rejects_invalid_classification_value(overrides, message):
 @pytest.mark.parametrize("value", [True, "1", float("nan"), float("inf")])
 def test_rejects_invalid_numeric_indicator(name, value):
     # Called directly so NaN and infinity reach this check, not serialization.
-    with pytest.raises(ValueError, match=name):
+    wrong_type = name != "observation_count" and isinstance(value, (bool, str))
+    error = TypeError if wrong_type else ValueError
+
+    with pytest.raises(error, match=name):
         agent._check_indicators({name: value})
 
 
@@ -416,7 +428,7 @@ def test_accepts_empty_sentiment():
 
 @pytest.mark.parametrize("value", [[], "positive", 1])
 def test_rejects_non_mapping_sentiment(value):
-    with pytest.raises(ValueError, match="must be a TrendSentimentResult"):
+    with pytest.raises(TypeError, match="must be a TrendSentimentResult"):
         agent._sentiment_payload(value)
 
 
@@ -508,8 +520,15 @@ def set_path(data, path, value):
 def test_rejects_invalid_sentiment(path, value, message):
     data = sentiment_data()
     set_path(data, path, value)
+    wrong_type = (
+        (path == ("skipped",))
+        or (path == ("mixed", "is_mixed") and not isinstance(value, bool))
+        or (path == ("risk", "score") and (value is None or isinstance(value, bool)))
+        or (path[-1] == "proportion" and isinstance(value, (bool, str)))
+    )
+    error = TypeError if wrong_type else ValueError
 
-    with pytest.raises(ValueError, match=message):
+    with pytest.raises(error, match=message):
         agent._sentiment_payload(data)
 
 
@@ -843,7 +862,7 @@ class Outer:
 def test_json_safe_converts_nested_values():
     value = {
         "outer": Outer(Inner(date(2026, 1, 2), Colour.RED), (1, 2.5, None, True)),
-        "at": datetime(2026, 1, 2, 3, 4, tzinfo=timezone.utc),
+        "at": datetime(2026, 1, 2, 3, 4, tzinfo=UTC),
         "list": [Colour.RED],
     }
 

@@ -568,7 +568,9 @@ async def test_gateway_error_propagates_unchanged(explain, gateway, cache):
 async def test_invalid_input_is_rejected_before_cache_or_gateway(
     explain, gateway, cache, overrides, message
 ):
-    with pytest.raises(ValueError, match=message):
+    error = TypeError if "must be a" in message else ValueError
+
+    with pytest.raises(error, match=message):
         await explain(**overrides)
 
     gateway.assert_not_awaited()
@@ -595,7 +597,7 @@ async def test_check_number_rejects_unusable_value(value):
 
 @pytest.mark.parametrize("value", [True, False, "1", None])
 async def test_check_number_rejects_unsupported_type(value):
-    with pytest.raises(ValueError, match="must be a finite number"):
+    with pytest.raises(TypeError, match="must be a finite number"):
         agent._check_number(value, "field")
 
 

@@ -179,7 +179,7 @@ def _parse_content_response(
     from the response.
     """
     if not isinstance(response, Mapping):
-        raise ValueError("content gateway response must be a mapping")
+        raise TypeError("content gateway response must be a mapping")
 
     text = {name: response.get(name) for name in ("content", "provider", "model")}
     for name, value in text.items():
@@ -193,7 +193,7 @@ def _parse_content_response(
 
     usage = response.get("usage")
     if not isinstance(usage, Mapping):
-        raise ValueError("content gateway 'usage' must be a mapping")
+        raise TypeError("content gateway 'usage' must be a mapping")
 
     counts = {name: usage.get(name) for name in _USAGE_FIELDS}
     for name, count in counts.items():
@@ -291,7 +291,7 @@ async def run_agent_orchestration(
     ``ValueError`` and cancellation raises ``asyncio.CancelledError``.
     """
     if not isinstance(request, OrchestrationRequest):
-        raise ValueError("request must be an OrchestrationRequest")
+        raise TypeError("request must be an OrchestrationRequest")
 
     cancelled = asyncio.Event()
 

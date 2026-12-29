@@ -1,5 +1,6 @@
 import asyncio
 import json
+import logging
 from collections.abc import Mapping
 from typing import Any
 from uuid import UUID
@@ -7,16 +8,18 @@ from uuid import UUID
 from app.core.config import settings
 from app.llm.gateway import generate
 from app.llm.prompts.loader import build_prompt_messages
+from app.llm.router import PRIMARY_MODEL
 from app.llm.schemas.diagnosis_explanation import (
     MAX_ENTRIES,
     DiagnosisExplanation,
 )
-from app.llm.router import PRIMARY_MODEL
 from app.services.llm_response_cache import (
     CachedLLMResponse,
     LLMResponseCache,
     build_cache_key,
 )
+
+logger = logging.getLogger(__name__)
 
 TASK = "diagnosis_explanation"
 # Matches the template in prompts/v1. Change it together with the template.
@@ -41,7 +44,8 @@ async def generate_diagnosis_explanation(
 ) -> DiagnosisExplanation:
     """Explain an already-computed diagnosis without recalculating it.
 
-    Raises ``ValueError`` if the input is malformed, or if the response fails
+    Raises ``TypeError`` if a list field is not a list, and ``ValueError`` if
+    the input is otherwise malformed, or if the response fails
     schema validation, changes the source identifiers or their order, or
     changes the confidence indicator. Gateway errors propagate unchanged.
 
@@ -120,19 +124,19 @@ async def _read_cache(
     """Return a validated hit, or None so that the gateway is called."""
     try:
         entry = await asyncio.to_thread(cache.get, workspace_id, cache_key)
-    except Exception:
+    except Exception:  # noqa: BLE001 - any backend failure is a miss
         return None
     if entry is None:
         return None
 
     try:
         return _parse_explanation(entry.content, payload)
-    except Exception:
+    except Exception:  # noqa: BLE001 - any bad entry is regenerated
         # A bad entry would otherwise be served again until it expires.
         try:
             await asyncio.to_thread(cache.delete, workspace_id, cache_key)
-        except Exception:
-            pass
+        except Exception as exc:  # noqa: BLE001 - deletion is best-effort
+            _log_cache_failure("delete", exc)
         return None
 
 
@@ -161,8 +165,18 @@ async def _write_cache(
             task=TASK,
             prompt_version=PROMPT_VERSION,
         )
-    except Exception:
-        pass
+    except Exception as exc:  # noqa: BLE001 - a failed write must not fail generation
+        _log_cache_failure("write", exc)
+
+
+def _log_cache_failure(operation: str, exc: Exception) -> None:
+    # Only the type: messages can carry model output or identifiers.
+    logger.warning(
+        "%s cache %s failed: %s",
+        TASK,
+        operation,
+        type(exc).__name__,
+    )
 
 
 def _build_payload(diagnosis: dict) -> dict[str, Any]:
@@ -177,7 +191,7 @@ def _build_payload(diagnosis: dict) -> dict[str, Any]:
         entries = diagnosis[name]
 
         if not isinstance(entries, (list, tuple)):
-            raise ValueError(f"diagnosis field '{name}' must be a list")
+            raise TypeError(f"diagnosis field '{name}' must be a list")
         if len(entries) > MAX_ENTRIES:
             raise ValueError(f"diagnosis field '{name}' has too many entries")
 

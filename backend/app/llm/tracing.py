@@ -47,7 +47,7 @@ def _get_client() -> Any:
             tracer_provider=TracerProvider(),
             should_export_span=is_langfuse_span,
         )
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 - tracing setup must never break requests
         logger.warning(
             "Langfuse tracing could not be initialised",
             extra={"error_type": type(exc).__name__},
@@ -80,7 +80,7 @@ def start_observation(
         return owner.start_observation(
             name=name, as_type="generation", model=model, metadata=metadata
         )
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 - tracing must never break requests
         _log_failure(exc)
         return None
 
@@ -114,12 +114,12 @@ def end_observation(
             details["usage_details"] = usage
 
         observation.update(**details)
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 - tracing must never break requests
         _log_failure(exc)
 
     try:
         observation.end()
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 - tracing must never break requests
         _log_failure(exc)
 
 

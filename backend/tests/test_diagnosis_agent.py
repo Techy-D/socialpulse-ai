@@ -230,7 +230,7 @@ async def test_rejects_non_list_entries(gateway, prompt_builder, field, value):
         make_diagnosis(**{field: value}),
         gateway,
         prompt_builder,
-        ValueError,
+        TypeError,
         f"'{field}' must be a list",
     )
 

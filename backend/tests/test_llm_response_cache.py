@@ -3,7 +3,7 @@ import hashlib
 import logging
 import threading
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date, datetime, timedelta, timezone, tzinfo
+from datetime import UTC, date, datetime, timedelta, timezone, tzinfo
 from types import SimpleNamespace
 
 import pytest
@@ -25,7 +25,7 @@ WS_A = "11111111-1111-1111-1111-111111111111"
 WS_B = "22222222-2222-2222-2222-222222222222"
 KEY_A = "a" * 64
 KEY_B = "b" * 64
-START = datetime(2026, 1, 1, 12, 0, tzinfo=timezone.utc)
+START = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
 
 SECRET_PROMPT = "SECRET-PROMPT-TEXT"
 SECRET_CONTENT = "SECRET-GENERATED-CONTENT"

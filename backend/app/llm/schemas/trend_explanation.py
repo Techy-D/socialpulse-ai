@@ -190,7 +190,7 @@ def _matches(pattern: re.Pattern[str], text: str) -> Iterator[float]:
         yield _finite(float(match.group(match.lastindex or 0)))
 
 
-def _rounded(value: int | float) -> set[float]:
+def _rounded(value: float) -> set[float]:
     magnitude = abs(_finite(float(value)))
     # Values below 1, such as proportions, must not turn into 0 or 1.
     digits = (2,) if magnitude < 1 else (0, 1, 2)
