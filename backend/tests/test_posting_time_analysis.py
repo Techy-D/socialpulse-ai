@@ -40,6 +40,19 @@ MISSING = object()  # sentinel: omit a key from a generated row
 def snap(recorded_at="2024-01-02T00:00:00Z", **metrics):
     """Build a raw snapshot row. recorded_at=MISSING omits the key."""
     row = {} if recorded_at is MISSING else {"recorded_at": recorded_at}
+    if any(metrics.get(name) is not None for name in ("likes", "comments", "shares")):
+        # Synthetic rate fixtures explicitly measure omitted interaction counts as zero.
+        for name in ("likes", "comments", "shares"):
+            metrics.setdefault(name, 0)
+    if metrics:
+        row["metric_snapshot"] = {
+            "status": "success",
+            "values": {name: metrics.get(name) for name in ("views", "likes", "comments", "shares", "reach", "impressions")},
+            "availability": {
+                name: ("available" if metrics.get(name) is not None else "unavailable")
+                for name in ("views", "likes", "comments", "shares", "reach", "impressions")
+            },
+        }
     row.update(metrics)
     return row
 
@@ -475,12 +488,14 @@ class TestMetricValidation:
     def test_parse_metric_snapshot_rejects_non_snapshots(self, raw):
         assert parse_metric_snapshot(raw) is None
 
-    def test_missing_engagement_values_count_as_zero(self):
-        assert single_rate([make_post(snapshots=[snap(views=100)])]) == pytest.approx(0.0)
+    def test_missing_engagement_values_do_not_create_a_zero_rate(self):
+        result = run([make_post(snapshots=[snap(views=100)])], min_sample_size=1)
+        assert not recs(platform_of(result, "youtube"))
 
-    def test_none_metrics_are_treated_as_missing(self):
+    def test_none_metrics_are_treated_as_unavailable(self):
         s = snap(views=100, likes=None, comments=None, shares=None, reach=None, impressions=None)
-        assert single_rate([make_post(snapshots=[s])]) == pytest.approx(0.0)
+        result = run([make_post(snapshots=[s])], min_sample_size=1)
+        assert not recs(platform_of(result, "youtube"))
 
     def test_zero_values_are_valid(self):
         s = snap(views=100, likes=0, comments=0, shares=0, reach=0, impressions=0)
@@ -491,9 +506,9 @@ class TestMetricValidation:
             2.5
         )
 
-    def test_youtube_style_snapshot_without_shares_reach_impressions(self):
-        s = snap(views=200, likes=10, comments=10)
-        assert single_rate([make_post(snapshots=[s])]) == pytest.approx(10.0)
+    def test_youtube_style_snapshot_without_shares_is_incomplete(self):
+        s = snap(views=200, likes=10, comments=10, shares=None)
+        assert calculate_engagement_rate(parse_metric_snapshot(s)) is None
 
 
 # --------------------------------------------------------------------------
@@ -902,29 +917,23 @@ class TestDirectSnapshotValidation:
         assert parsed == direct
         assert calculate_engagement_result(parsed) == calculate_engagement_result(direct)
 
-    # None engagement metrics count as zero, as for raw mappings.
+    # Missing interaction counts cannot be treated as measured zero.
 
-    def test_none_engagement_metrics_are_accepted_and_count_as_zero(self):
+    def test_none_engagement_metrics_are_accepted_but_do_not_create_a_rate(self):
         snapshot = direct_snapshot(likes=None, comments=None, shares=None)
         assert is_valid_metric_snapshot(snapshot) is True
-        result = calculate_engagement_result(snapshot)
-        assert result.denominator_source == "reach"
-        assert result.rate == pytest.approx(0.0)
-
-    @pytest.mark.parametrize(
-        "field_name,expected",
-        [("likes", 5.0), ("comments", 7.5), ("shares", 7.5)],
-    )
-    def test_single_none_engagement_metric_contributes_zero(self, field_name, expected):
-        snapshot = direct_snapshot(**{field_name: None})
-        assert is_valid_metric_snapshot(snapshot) is True
-        assert calculate_engagement_rate(snapshot) == pytest.approx(expected)
+        assert calculate_engagement_result(snapshot) is None
 
     @pytest.mark.parametrize("field_name", ["likes", "comments", "shares"])
-    def test_none_engagement_metric_equals_explicit_zero(self, field_name):
-        assert calculate_engagement_result(
-            direct_snapshot(**{field_name: None})
-        ) == calculate_engagement_result(direct_snapshot(**{field_name: 0.0}))
+    def test_single_none_engagement_metric_prevents_rate(self, field_name):
+        snapshot = direct_snapshot(**{field_name: None})
+        assert is_valid_metric_snapshot(snapshot) is True
+        assert calculate_engagement_rate(snapshot) is None
+
+    @pytest.mark.parametrize("field_name", ["likes", "comments", "shares"])
+    def test_none_engagement_metric_differs_from_explicit_zero(self, field_name):
+        assert calculate_engagement_result(direct_snapshot(**{field_name: None})) is None
+        assert calculate_engagement_result(direct_snapshot(**{field_name: 0.0})) is not None
 
     # Negative engagement metrics
 
@@ -1450,3 +1459,69 @@ class TestSerialization:
             "average_engagement_rate",
         ]
         assert [f.name for f in fields(EngagementRate)] == ["rate", "denominator_source"]
+
+
+def test_metric_availability_preserves_zero_and_excludes_unavailable_and_unknown():
+    measured = parse_metric_snapshot({
+        "recorded_at": "2024-01-02T00:00:00Z",
+        "views": 0,
+        "likes": 0,
+        "metric_snapshot": {
+            "status": "success",
+            "values": {"views": 0, "likes": 0},
+            "availability": {"views": "available", "likes": "available"},
+        },
+    })
+    unavailable = parse_metric_snapshot({
+        "recorded_at": "2024-01-02T00:00:00Z",
+        "views": 0,
+        "likes": 0,
+        "metric_snapshot": {
+            "status": "success",
+            "values": {"views": None, "likes": None},
+            "availability": {"views": "unavailable", "likes": "unavailable"},
+        },
+    })
+    failed = parse_metric_snapshot({
+        "recorded_at": "2024-01-02T00:00:00Z",
+        "views": 0,
+        "likes": 0,
+        "metric_snapshot": {"status": "provider_error", "values": {}, "availability": {}},
+    })
+    historical = parse_metric_snapshot({"recorded_at": "2024-01-02T00:00:00Z", "views": 0, "likes": 0})
+
+    assert measured and (measured.views, measured.likes) == (0.0, 0.0)
+    assert measured.availability["views"] == "available"
+    assert unavailable and unavailable.views is None and unavailable.likes is None
+    assert unavailable.availability["views"] == "unavailable"
+    assert failed and failed.status == "provider_error" and failed.views is None
+    assert historical and historical.status == "unknown" and historical.views is None
+    assert historical.availability["views"] == "unknown"
+    assert calculate_engagement_result(unavailable) is None
+    assert calculate_engagement_result(historical) is None
+
+
+def test_legacy_nonzero_and_malformed_status_are_not_measurements():
+    from app.analytics.posting_time_analysis import select_latest_snapshot
+
+    time = "2026-01-01T00:00:00Z"
+    historical = parse_metric_snapshot({"recorded_at": time, "views": 100, "likes": 9})
+    malformed = parse_metric_snapshot({
+        "recorded_at": time, "views": 100,
+        "metric_snapshot": {"status": [], "values": {"views": 100},
+                            "availability": {"views": "available"}},
+    })
+    assert historical.status == malformed.status == "unknown"
+    assert historical.views is malformed.views is None
+    assert historical.likes is None
+    measured = {
+        "recorded_at": time,
+        "metric_snapshot": {"status": "success", "values": {"views": 10, "likes": 0},
+                            "availability": {"views": "available", "likes": "available"}},
+    }
+    partial = {
+        "recorded_at": time,
+        "metric_snapshot": {"status": "success", "values": {"views": 10},
+                            "availability": {"views": "available"}},
+    }
+    assert select_latest_snapshot([partial, measured]).likes == 0

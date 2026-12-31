@@ -16,6 +16,7 @@ from app.adapters.errors import (
     AdapterRateLimitError,
     UnsupportedOperationError,
 )
+from app.adapters.publication import PublicationVerification
 
 logger = logging.getLogger(__name__)
 
@@ -137,18 +138,32 @@ def _parse_time(value: object) -> datetime | None:
 
 
 def _normalize_post(item: dict) -> dict | None:
-    details = item.get("contentDetails")
-    details = details if isinstance(details, dict) else {}
     snippet = item.get("snippet")
     snippet = snippet if isinstance(snippet, dict) else {}
+    status = item.get("status")
+    status = status if isinstance(status, dict) else {}
 
-    video_id = details.get("videoId")
+    video_id = item.get("id")
     if not isinstance(video_id, str) or not video_id:
         return None
 
-    # Private and deleted videos have no public publish date: skip them.
-    published = details.get("videoPublishedAt")
-    if _parse_time(published) is None:
+    # A playlist item's videoPublishedAt can be the creation time for
+    # unpublished private/unlisted videos, so verify the Video resource state.
+    if status.get("privacyStatus") != "public":
+        return None
+    if status.get("uploadStatus") != "processed":
+        return None
+    if "publishAt" in status and status["publishAt"] is not None:
+        return None
+
+    published_value = snippet.get("publishedAt")
+    if not isinstance(published_value, str):
+        return None
+    try:
+        published = datetime.fromisoformat(published_value)
+    except ValueError:
+        return None
+    if published.tzinfo is None or published > datetime.now(UTC):
         return None
 
     return {
@@ -156,9 +171,40 @@ def _normalize_post(item: dict) -> dict | None:
         "platform": "youtube",
         "title": _text(snippet.get("title")),
         "description": _text(snippet.get("description")),
-        "published_at": published,
+        "published_at": published_value,
         "url": f"https://www.youtube.com/watch?v={video_id}",
+        "publication_status": "published",
+        "visibility": "public",
+        "publication_verified": True,
     }
+
+
+def _publication_verification(item: dict | None) -> PublicationVerification:
+    """Classify current videos.list metadata without using stored post status."""
+    if item is None:
+        return PublicationVerification(False, "unavailable")
+    status = item.get("status")
+    if not isinstance(status, dict):
+        return PublicationVerification(False, "unknown_state")
+    if "publishAt" in status and status["publishAt"] is not None:
+        reason = "scheduled" if isinstance(status["publishAt"], str) and status["publishAt"] else "unknown_schedule_state"
+        return PublicationVerification(False, reason)
+    privacy = status.get("privacyStatus")
+    if privacy == "private":
+        return PublicationVerification(False, "private")
+    if privacy == "unlisted":
+        return PublicationVerification(False, "unlisted")
+    if privacy != "public":
+        return PublicationVerification(False, "unknown_visibility")
+    upload_status = status.get("uploadStatus")
+    if upload_status == "deleted":
+        return PublicationVerification(False, "unavailable")
+    if upload_status != "processed":
+        return PublicationVerification(False, "unprocessed_or_unknown")
+    post = _normalize_post(item)
+    if post is None:
+        return PublicationVerification(False, "invalid_publication_timestamp")
+    return PublicationVerification(True, "verified_public", post["published_at"])
 
 
 def _normalize_comment(item: dict, post_id: str) -> dict | None:
@@ -258,8 +304,33 @@ class YouTubeAdapter(PlatformAdapter):
                     params["pageToken"] = token
                 body = await _get(client, "playlistItems", access_token, params)
 
-                for item in _items(body):
-                    post = _normalize_post(item)
+                playlist_items = _items(body)
+                video_ids = []
+                for item in playlist_items:
+                    details = item.get("contentDetails")
+                    video_id = details.get("videoId") if isinstance(details, dict) else None
+                    if isinstance(video_id, str) and video_id:
+                        video_ids.append(video_id)
+
+                videos: dict[str, dict] = {}
+                if video_ids:
+                    video_body = await _get(
+                        client,
+                        "videos",
+                        access_token,
+                        {"part": "snippet,status", "id": ",".join(video_ids)},
+                    )
+                    videos = {
+                        video["id"]: video
+                        for video in _items(video_body)
+                        if isinstance(video.get("id"), str)
+                    }
+
+                for item in playlist_items:
+                    details = item.get("contentDetails")
+                    video_id = details.get("videoId") if isinstance(details, dict) else None
+                    provider_video = videos.get(video_id) if isinstance(video_id, str) else None
+                    post = _normalize_post(provider_video) if provider_video is not None else None
                     if post is None:
                         continue
                     published = _parse_time(post["published_at"])
@@ -276,6 +347,35 @@ class YouTubeAdapter(PlatformAdapter):
                 seen.add(token)
 
         return posts
+
+    async def verify_publication(
+        self,
+        access_token: str,
+        post_ids: Sequence[str],
+    ) -> Mapping[str, PublicationVerification]:
+        """Verify only supplied IDs using videos.list batches of at most 50."""
+        ids = list(dict.fromkeys(value for value in post_ids if isinstance(value, str) and value))
+        if not ids:
+            return {}
+
+        results: dict[str, PublicationVerification] = {}
+        async with httpx.AsyncClient(timeout=_TIMEOUT) as client:
+            for start in range(0, len(ids), _VIDEOS_BATCH_SIZE):
+                batch = ids[start : start + _VIDEOS_BATCH_SIZE]
+                body = await _get(
+                    client,
+                    "videos",
+                    access_token,
+                    {"part": "snippet,status", "id": ",".join(batch)},
+                )
+                videos = {
+                    video["id"]: video
+                    for video in _items(body)
+                    if isinstance(video.get("id"), str)
+                }
+                for video_id in batch:
+                    results[video_id] = _publication_verification(videos.get(video_id))
+        return results
 
     async def fetch_metrics(
         self,

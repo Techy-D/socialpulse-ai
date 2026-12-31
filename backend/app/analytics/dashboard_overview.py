@@ -34,8 +34,7 @@ Metrics:
       per post is used; nothing is summed over time.
     * Totals are aggregated per platform from valid snapshots only. A zero is a
       valid reported value; a metric missing/None in the raw selected snapshot
-      is not reported, even though ``parse_metric_snapshot`` maps missing
-      likes/comments/shares to 0.0 for engagement. ``total`` is None when no
+      is not reported. Engagement requires all three interaction counts. ``total`` is None when no
       valid snapshot reports the metric. Reach totals are sums of post-level
       reach, not unique audience.
     * ``posts_with_metrics`` counts posts whose selected snapshot is valid.

@@ -12,6 +12,10 @@ DISPATCH_TASK_NAME = "app.workers.youtube_sync.dispatch_youtube_syncs"
 SYNC_TASK_NAME = "app.workers.youtube_sync.sync_youtube_account"
 
 APPROVAL_EXPIRY_TASK_NAME = "app.workers.approval_expiry.check_overdue_approvals"
+POST_MONITORING_TASK_NAME = "app.workers.post_monitoring.monitor_published_posts"
+POST_MONITORING_BEAT_ENTRY = "monitor-published-post-metrics"
+POST_MONITORING_MIN_INTERVAL_SECONDS = 60
+POST_MONITORING_MAX_INTERVAL_SECONDS = 86400
 
 _CERT_REQS = {
     "required": ssl.CERT_REQUIRED,
@@ -37,8 +41,40 @@ celery_app = Celery(
         "app.workers.youtube_sync",
         "app.workers.approval_expiry",
         "app.workers.publishing",
+        "app.workers.post_monitoring",
     ],
 )
+
+def _build_beat_schedule(post_monitoring_interval_seconds: int | None = None) -> dict[str, dict]:
+    """Build the single application Beat schedule with validated monitoring cadence."""
+    interval = (
+        settings.post_monitoring_interval_seconds
+        if post_monitoring_interval_seconds is None
+        else post_monitoring_interval_seconds
+    )
+    if (
+        not isinstance(interval, int)
+        or isinstance(interval, bool)
+        or not POST_MONITORING_MIN_INTERVAL_SECONDS <= interval <= POST_MONITORING_MAX_INTERVAL_SECONDS
+    ):
+        raise ValueError("POST_MONITORING_INTERVAL_SECONDS must be between 60 and 86400")
+    return {
+        "dispatch-youtube-syncs": {
+            "task": DISPATCH_TASK_NAME,
+            "schedule": float(settings.youtube_sync_dispatch_interval_seconds),
+        },
+        "check-overdue-approvals": {
+            "task": APPROVAL_EXPIRY_TASK_NAME,
+            "schedule": 300.0,
+        },
+        POST_MONITORING_BEAT_ENTRY: {
+            "task": POST_MONITORING_TASK_NAME,
+            "schedule": float(interval),
+            # Do not let a delayed periodic delivery accumulate past its cadence.
+            "options": {"expires": float(interval)},
+        },
+    }
+
 
 celery_app.conf.update(
     timezone="UTC",
@@ -51,16 +87,7 @@ celery_app.conf.update(
     task_reject_on_worker_lost=True,
     worker_prefetch_multiplier=1,
     broker_connection_retry_on_startup=True,
-    beat_schedule={
-        "dispatch-youtube-syncs": {
-            "task": DISPATCH_TASK_NAME,
-            "schedule": float(settings.youtube_sync_dispatch_interval_seconds),
-        },
-        "check-overdue-approvals": {
-            "task": APPROVAL_EXPIRY_TASK_NAME,
-            "schedule": 300.0,
-        },
-    },
+    beat_schedule=_build_beat_schedule(),
 )
 
 _broker_ssl = _ssl_options(settings.celery_broker_url)

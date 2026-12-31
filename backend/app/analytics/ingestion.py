@@ -2,16 +2,19 @@ from datetime import UTC, datetime
 from typing import Any
 
 from app.adapters.base import PlatformAdapter
+from app.adapters.publication import is_verified_youtube_publication
+from app.analytics.metric_snapshot import build_metric_snapshot, legacy_metric_columns
 from app.analytics.normalizer import normalize_metrics
 
 
-def _safe_count(value: object) -> int:
-    if isinstance(value, bool):
-        return 0
-    try:
-        return max(0, int(value))
-    except (TypeError, ValueError, OverflowError):
-        return 0
+def upsert_ingested_posts(client: Any, rows: list[dict[str, Any]]) -> None:
+    """Keep omitted status out of unverified upserts, including mixed batches."""
+    for verified in (False, True):
+        batch = [row for row in rows if ("status" in row) == verified]
+        if batch:
+            client.table("posts").upsert(
+                batch, on_conflict="social_account_id,platform_post_id"
+            ).execute()
 
 
 async def ingest_account(
@@ -59,6 +62,8 @@ async def ingest_account(
             "post_type": "video" if platform == "youtube" else "post",
             "published_at": post.get("published_at"),
         }
+        if is_verified_youtube_publication(platform, post):
+            post_rows[post_id]["status"] = "published"
 
     post_rows = list(post_rows.values())
     platform_ids = [row["platform_post_id"] for row in post_rows]
@@ -68,15 +73,7 @@ async def ingest_account(
         platform_ids,
     )
 
-    if post_rows:
-        (
-            client.table("posts")
-            .upsert(
-                post_rows,
-                on_conflict="social_account_id,platform_post_id",
-            )
-            .execute()
-        )
+    upsert_ingested_posts(client, post_rows)
 
     post_ids = {}
     if platform_ids:
@@ -104,17 +101,14 @@ async def ingest_account(
             platform_id,
             values,
         ).to_dict()
+        snapshot = build_metric_snapshot(normalized)
 
         metric_rows.append(
             {
                 "post_id": database_id,
-                "views": _safe_count(normalized["views"]),
-                "likes": _safe_count(normalized["likes"]),
-                "comments": _safe_count(normalized["comments"]),
-                "shares": _safe_count(normalized["shares"]),
-                "reach": _safe_count(normalized["reach"]),
-                "impressions": _safe_count(normalized["impressions"]),
+                **legacy_metric_columns(snapshot),
                 "recorded_at": recorded_at,
+                "metric_snapshot": snapshot,
             }
         )
 

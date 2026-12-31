@@ -17,6 +17,7 @@ from app.api.v1.draft_transitions import router as draft_transitions_router
 from app.api.v1.image_analysis import router as image_analysis_router
 from app.api.v1.image_generation import router as image_generation_router
 from app.api.v1.notifications import router as notifications_router
+from app.api.v1.post_metric_history import router as post_metric_history_router
 from app.api.v1.publishing_queue import router as publishing_queue_router
 from app.api.v1.supabase import router as supabase_router
 from app.api.v1.sync_jobs import router as sync_jobs_router
@@ -52,6 +53,7 @@ api_router.include_router(draft_transitions_router)
 api_router.include_router(draft_management_router)
 api_router.include_router(analytics_router)
 api_router.include_router(diagnosis_router)
+api_router.include_router(post_metric_history_router)
 api_router.include_router(dashboard_router)
 api_router.include_router(publishing_queue_router)
 api_router.include_router(audience_router)

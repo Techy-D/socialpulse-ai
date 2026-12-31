@@ -25,7 +25,11 @@ from app.adapters.errors import (
     AdapterPermissionError,
     AdapterRateLimitError,
 )
+from app.adapters.publication import is_verified_youtube_publication
 from app.adapters.youtube import YouTubeAdapter
+from app.analytics.ingestion import upsert_ingested_posts
+from app.analytics.metric_snapshot import build_metric_snapshot, legacy_metric_columns
+from app.analytics.normalizer import normalize_metrics
 from app.core.config import settings
 from app.core.crypto import TokenEncryptionConfigError
 from app.services.sync_jobs import LeaseLostError
@@ -131,13 +135,6 @@ def _text(value: object) -> str:
     return value if isinstance(value, str) else ""
 
 
-def _count(value: object) -> int:
-    """Hidden or missing counts become 0 and negatives are clamped to 0."""
-    if isinstance(value, bool) or not isinstance(value, int):
-        return 0
-    return max(value, 0)
-
-
 def _build_post_rows(account_id: str, posts: list[dict]) -> list[dict[str, Any]]:
     rows: dict[str, dict[str, Any]] = {}
     for post in posts:
@@ -147,7 +144,6 @@ def _build_post_rows(account_id: str, posts: list[dict]) -> list[dict[str, Any]]
         title = _text(post.get("title"))
         description = _text(post.get("description"))
         content = f"{title}\n\n{description}" if title and description else (title or description)
-        # `status` is deliberately omitted so the database default applies.
         rows[video_id] = {
             "social_account_id": account_id,
             "platform_post_id": video_id,
@@ -155,6 +151,8 @@ def _build_post_rows(account_id: str, posts: list[dict]) -> list[dict[str, Any]]
             "post_type": "video",
             "published_at": post.get("published_at"),
         }
+        if is_verified_youtube_publication("youtube", post):
+            rows[video_id]["status"] = "published"
     return list(rows.values())
 
 
@@ -168,13 +166,14 @@ def _build_metric_rows(
         post_id = post_ids.get(video_id)
         if post_id is None or not isinstance(values, dict):
             continue
+        normalized = normalize_metrics("youtube", video_id, values).to_dict()
+        metric_snapshot = build_metric_snapshot(normalized)
         rows.append(
             {
                 "post_id": post_id,
-                "views": _count(values.get("views")),
-                "likes": _count(values.get("likes")),
-                "comments": _count(values.get("comments")),
+                **legacy_metric_columns(metric_snapshot),
                 "recorded_at": snapshot_iso,
+                "metric_snapshot": metric_snapshot,
             }
         )
     return rows
@@ -227,10 +226,7 @@ def run_youtube_sync(
         post_rows = _build_post_rows(account_id, posts)
         if ensure_lease is not None:
             ensure_lease()
-        if post_rows:
-            client.table("posts").upsert(
-                post_rows, on_conflict="social_account_id,platform_post_id"
-            ).execute()
+        upsert_ingested_posts(client, post_rows)
 
         post_ids = _load_post_ids(client, account_id, [r["platform_post_id"] for r in post_rows])
         metric_rows = _build_metric_rows(post_ids, metrics, snapshot_iso)

@@ -60,6 +60,9 @@ class Settings(BaseSettings):
     youtube_sync_retry_backoff_seconds: int = Field(default=30, ge=1)
     youtube_sync_retry_backoff_max_seconds: int = Field(default=600, ge=1)
 
+    # Post-publication metric monitoring cadence: one minute to one day.
+    post_monitoring_interval_seconds: int = Field(default=3600, ge=60, le=86400)
+
     rate_limit_requests_per_minute: int = Field(default=120, ge=1, le=10000)
 
     @model_validator(mode="after")

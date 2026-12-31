@@ -5,7 +5,10 @@
     "title": "Launch day recap",
     "description": "What we shipped this week.",
     "published_at": "2026-12-01T09:30:00Z",
-    "url": "https://www.youtube.com/watch?v=AbCdEfGhIjK"
+    "url": "https://www.youtube.com/watch?v=AbCdEfGhIjK",
+    "publication_status": "published",
+    "visibility": "public",
+    "publication_verified": true
   },
   {
     "id": "LmNoPqRsTuV",
@@ -13,6 +16,9 @@
     "title": "Behind the scenes",
     "description": "",
     "published_at": "2026-11-20T14:05:00Z",
-    "url": "https://www.youtube.com/watch?v=LmNoPqRsTuV"
+    "url": "https://www.youtube.com/watch?v=LmNoPqRsTuV",
+    "publication_status": "published",
+    "visibility": "public",
+    "publication_verified": true
   }
 ]

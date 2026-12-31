@@ -76,10 +76,37 @@ job is marked `failed` with `enqueue_failed`.
      (`AdapterAuthError`) triggers one `refresh_and_store_tokens` and one retry;
   3. upserts posts on `(social_account_id, platform_post_id)`;
   4. upserts one metric row per post on `(post_id, recorded_at)`.
-- Missing, private or deleted videos produce no metric row. Hidden counts (`null`) are stored
-  as `0`; negative values are clamped to `0`. Comments are not synced.
+- Missing, private or deleted videos produce no metric row. Hidden or unsupported values are
+  marked unavailable in `metric_snapshot`; legacy bigint columns retain `0` placeholders.
+  Consumers must use `metric_snapshot` availability instead of treating those placeholders
+  as measured zeroes. Comments are not synced.
 - `recorded_at` is the job's `snapshot_at`, set once at dispatch and reused by every retry.
   Re-running a job rewrites the same rows. A later scheduled run adds a new snapshot.
+
+## Canonical published-post eligibility
+
+Monitoring and published-post analytics use canonical `posts` rows, never `schedules`.
+A provider sync may set `posts.status` to `published` only when the adapter explicitly
+verifies a public, processed post and returns a valid, non-future provider publication
+timestamp. Missing or unknown provider state is not promoted. Upserts omit `status` for
+unverified records, so an ingestion retry does not replace an existing status with an
+unverified value.
+
+The YouTube adapter verifies each playlist video with `videos.list` fields
+`status.privacyStatus`, `status.uploadStatus`, `status.publishAt`, and
+`snippet.publishedAt`. Only `public` plus `processed`, without a scheduled `publishAt`,
+and with a valid timestamp is eligible. Private, unlisted, scheduled, missing, deleted,
+unavailable, malformed, and unknown-state videos are excluded. The provider field
+semantics are documented at [YouTube video status](https://developers.google.com/youtube/v3/docs/videos#status)
+and [YouTube video snippet](https://developers.google.com/youtube/v3/docs/videos#snippet).
+
+Instagram ingestion does not currently provide verified visibility semantics and does
+not set `posts.status` to `published`. LinkedIn mock publication is not an external
+provider publication and is not eligible. A previously stored `published` status is not
+automatically downgraded when a later provider response is unknown; consumers requiring
+current visibility must revalidate it or store a separately verified provider-state
+field. Day 10 monitoring must require canonical published status, a provider ID, a valid
+past timestamp, and workspace ownership through the social account.
 
 ## Job status lifecycle
 
@@ -157,12 +184,17 @@ Post (`fixtures/platform/youtube_posts.normalized.json`):
   "title": "Launch day recap",
   "description": "What we shipped this week.",
   "published_at": "2026-12-01T09:30:00Z",
-  "url": "https://www.youtube.com/watch?v=AbCdEfGhIjK"
+  "url": "https://www.youtube.com/watch?v=AbCdEfGhIjK",
+  "publication_status": "published",
+  "visibility": "public",
+  "publication_verified": true
 }
 ```
 
 Metrics (`fixtures/platform/youtube_metrics.normalized.json`), keyed by video id. The adapter
-returns `null` for counts YouTube hides; the sync stores them as `0`.
+returns `null` for counts YouTube hides. The legacy scalar columns retain `0` placeholders
+for compatibility, while `metric_snapshot` records those fields as unavailable; consumers
+must not interpret the legacy placeholder as a measured zero.
 
 ```json
 {
@@ -172,9 +204,72 @@ returns `null` for counts YouTube hides; the sync stores them as `0`.
 ```
 
 Stored mapping: `posts.platform_post_id` = video id, `posts.content` = title plus description,
-`posts.post_type` = `video`, `posts.published_at` = `published_at`. `posts.status` is left to
-the database default. `post_metrics` gets `views`, `likes`, `comments` and `recorded_at`
-(`shares`, `reach`, `impressions` keep their default `0`).
+`posts.post_type` = `video`, `posts.published_at` = verified `published_at`. The sync sets
+`posts.status` to `published` only after current public/processed YouTube metadata has been
+verified; otherwise it omits status so an upsert does not assign an unverified value.
+`post_metrics` gets `views`, `likes`, `comments` and `recorded_at`
+(`shares`, `reach`, `impressions` keep their legacy default `0`) plus `metric_snapshot`.
+The JSON metadata is authoritative: `status` is `success` or `provider_error`, `values`
+contains each numeric value or `null`, and `availability` marks every metric as `available`
+or `unavailable`. A real zero is available. An absent `metric_snapshot` on an older row
+means availability is unknown, not available. Provider failures are persisted as
+`status=provider_error` with an allowlisted error code and unavailable metric values.
+
+## Post-publication monitoring (Day 10)
+
+The existing Celery Beat app registers exactly one `monitor-published-post-metrics` entry for
+`app.workers.post_monitoring.monitor_published_posts`. Its cadence is configured with
+`POST_MONITORING_INTERVAL_SECONDS` (default `3600`, minimum `60`, maximum `86400`). Beat
+expires a queued delivery after one cadence so delayed work does not accumulate indefinitely.
+The task enumerates account workspaces with stable keyset pagination, deduplicates workspace
+IDs, and invokes `monitor_workspace_posts` once per workspace. Each nested result preserves
+per-post statuses and the service summary. Provider, persistence, conflict, or stale-ownership
+outcomes make the task return `partial_failure`; a workspace-level service exception is
+reported with a sanitized `monitoring_failed` code.
+
+The service selects `published` posts through accounts belonging to each workspace, then
+rechecks each YouTube provider ID with targeted `videos.list` requests before fetching metrics.
+Historical `posts.status` alone does not establish current visibility. Instagram and LinkedIn
+mock records remain unsupported/ineligible and receive no snapshot writes.
+
+`POST_MONITORING_INTERVAL_SECONDS` is a Beat cadence, not a provider retry interval. Existing
+YouTube sync and approval-expiry Beat entries are unchanged. Run one Beat process. A renewable Redis lease on the broker prevents concurrent task
+execution while the lease is healthy. Lease loss stops work between workspaces. An in-flight
+workspace can continue during a Redis outage, so strict database fencing is not guaranteed.
+Delivery expiry also limits stale queued work.
+
+The service accepts one timezone-aware `snapshot_at` value per invocation. Reuse that exact
+value when retrying. Migration 0027 defines the service-role-only
+`persist_post_metric_snapshot` RPC. It locks the post and account, rechecks their workspace
+relationship and published status, then inserts or compares the immutable snapshot in one
+transaction. Identical replays return `persisted` with `identical_replay`; conflicting values
+return `conflict` without changing the original. Stale ownership returns `skipped`.
+Migration 0027 has not been applied or live-schema-verified. PostgreSQL locking and RPC
+execution require disposable-database validation before deployment.
+
+Example periodic task result:
+
+```json
+{
+  "status": "partial_failure",
+  "workspaces_seen": 1,
+  "workspaces_succeeded": 0,
+  "workspaces_partial_failure": 1,
+  "workspaces_failed": 0,
+  "results": [{
+    "workspace_id": "<workspace-uuid>",
+    "status": "partial_failure",
+    "monitoring": {
+      "snapshots_persisted": 1,
+      "snapshots_failed": 1,
+      "outcomes": [
+        {"post_id": "<post-uuid>", "status": "persisted"},
+        {"post_id": "<other-post-uuid>", "status": "failed", "reason": "database_error"}
+      ]
+    }
+  }]
+}
+```
 
 ## Local Windows development
 
@@ -945,3 +1040,61 @@ The terminal finish clears the lease and retry time. It does not make the schedu
 If mock publication succeeds but result persistence fails, the worker returns persistence_pending with the provider ID and logs only a generic warning. It does not immediately publish again. The schedule may remain publishing with lease state; even an expired lease is not automatically reclaimed because the provider result is ambiguous. Reconciliation is required before another attempt.
 
 These fixtures and tests are representative source-level examples. Migration 0026 has not been applied or integration-tested against PostgreSQL as part of this documentation update. Database lock/concurrency behavior and real provider behavior remain unverified. There is no live provider integration for the mock-only LinkedIn path.
+
+## Post metric history and comparisons
+
+Authenticated workspace members can read metrics for posts owned through a social account in
+that workspace. A missing post and a post in another workspace both return 404. Missing or
+invalid authentication returns 401, non-members receive 403, and an unavailable membership
+service returns 503.
+
+`GET /api/v1/workspaces/{workspace_id}/posts/{post_id}/metrics/history` returns snapshots
+in ascending `recorded_at` order. `limit` defaults to 50 and accepts 1–100. Optional `start`
+and `end` are inclusive timezone-aware timestamps. Pass `next_after` as `after` to fetch the
+next page. The cursor is exclusive. A null cursor means there are no more rows in that range.
+
+```json
+{
+  "workspace_id": "11111111-1111-1111-1111-111111111111",
+  "post_id": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+  "snapshots": [{
+    "recorded_at": "2026-01-02T00:00:00Z",
+    "status": "success",
+    "values": {"views": 0, "likes": null, "comments": null, "shares": null, "reach": null, "impressions": null},
+    "availability": {"views": "available", "likes": "unavailable", "comments": "unavailable", "shares": "unavailable", "reach": "unavailable", "impressions": "unavailable"}
+  }],
+  "next_after": null
+}
+```
+
+`GET /api/v1/workspaces/{workspace_id}/posts/{post_id}/metrics/comparison` compares the
+latest snapshot with `against=baseline` (default) or `against=previous`. For `previous`,
+`previous_at` optionally selects an exact earlier timestamp. Without it, the immediately
+preceding snapshot is used. Invalid timestamps, ranges, limits and comparison modes return 422.
+
+The baseline uses the existing account, platform, format, topic and time-bucket grouping.
+Posts have no verified topic field here, so topic is unknown. The target is excluded. The
+latest peer snapshot at or before the target snapshot is used, with at least three measured
+peer values required per metric. Group time buckets use the stored publication timestamp.
+Missing history or insufficient peers produce unavailable comparisons.
+
+```json
+{
+  "status": "ok",
+  "current": 30,
+  "reference": 20,
+  "change": 10,
+  "percent_change": 50
+}
+```
+
+The example is one entry in the response's `metrics` object. Changes require available values
+on both sides. A zero reference permits an absolute change and yields a null percentage.
+Provider errors retain `status=provider_error`, and historical rows without metadata have
+`status=unknown` and null values. Raw provider error details are never returned.
+
+These reads use PostgREST relationship filters through the post and social account. The
+relationships and migration 0027 must be present in the deployed schema. Baselines are
+computed on demand using the latest eligible embedded snapshot per peer, with one query per
+post page. Reads across multiple requests do not form a database snapshot, so concurrent
+changes can affect pagination or comparisons.

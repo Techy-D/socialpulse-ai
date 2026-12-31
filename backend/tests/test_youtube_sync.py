@@ -27,7 +27,12 @@ from app.services.youtube_oauth import (
     YouTubeOAuthError,
     YouTubeReauthorizationRequiredError,
 )
-from app.services.youtube_sync import SyncJobError, classify_error, run_youtube_sync
+from app.services.youtube_sync import (
+    SyncJobError,
+    _build_post_rows,
+    classify_error,
+    run_youtube_sync,
+)
 from app.workers import celery_app as celery_module
 from app.workers import youtube_sync as worker_module
 from app.workers.celery_app import DISPATCH_TASK_NAME, celery_app
@@ -350,7 +355,63 @@ def test_successful_sync_persists_posts_and_metrics(db, monkeypatch):
     launch = next(p for p in stored if p["platform_post_id"] == "AbCdEfGhIjK")
     assert launch["content"] == "Launch day recap\n\nWhat we shipped this week."
     assert launch["published_at"] == "2026-12-01T09:30:00Z"
+    assert launch["status"] == "published"
     assert all(m["recorded_at"] == SNAPSHOT for m in db.tables["post_metrics"])
+
+
+def test_youtube_sync_marks_only_verified_public_posts_published():
+    rows = _build_post_rows(
+        "acct-1",
+        [
+            {
+                "id": "public-video",
+                "title": "Public",
+                "published_at": "2026-12-01T00:00:00Z",
+                "publication_verified": True,
+                "publication_status": "published",
+                "visibility": "public",
+            },
+            {
+                "id": "unknown-video",
+                "title": "Unknown",
+                "published_at": "2026-12-01T00:00:00Z",
+            },
+        ],
+    )
+
+    assert rows[0]["status"] == "published"
+    assert "status" not in rows[1]
+
+
+def test_unsafe_youtube_sync_upsert_does_not_downgrade_published_post(db, monkeypatch):
+    db.tables["posts"].append(
+        {
+            "id": "existing-post",
+            "social_account_id": "acct-1",
+            "platform_post_id": "video-1",
+            "status": "published",
+        }
+    )
+    job_id = make_job(db)
+    patch_fetch(
+        monkeypatch,
+        [
+            (
+                [
+                    {
+                        "id": "video-1",
+                        "title": "Unknown current state",
+                        "published_at": "2026-12-01T00:00:00Z",
+                    }
+                ],
+                {},
+            )
+        ],
+    )
+
+    run_youtube_sync(db, get_job(db, job_id))
+
+    assert db.tables["posts"][0]["status"] == "published"
 
 
 def test_unavailable_metric_counts_become_zero(db, monkeypatch):
@@ -366,6 +427,9 @@ def test_unavailable_metric_counts_become_zero(db, monkeypatch):
     assert (rows["AbCdEfGhIjK"]["views"], rows["AbCdEfGhIjK"]["likes"]) == (1520, 87)
     hidden = rows["LmNoPqRsTuV"]
     assert (hidden["views"], hidden["likes"], hidden["comments"]) == (0, 0, 0)
+    assert hidden["metric_snapshot"]["availability"]["views"] == "unavailable"
+    assert hidden["metric_snapshot"]["availability"]["likes"] == "unavailable"
+    assert hidden["metric_snapshot"]["values"]["likes"] is None
     assert all(m[k] >= 0 for m in db.tables["post_metrics"] for k in ("views", "likes", "comments"))
 
 
