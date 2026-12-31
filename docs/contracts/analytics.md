@@ -1639,7 +1639,7 @@ When no qualifying posts exist, `sample_size` is `0`, `status` is `insufficient_
 
 ### Monitoring persistence ownership
 
-Migration 0027 defines a service-role-only RPC that locks the post and its social
+Migration 0029 defines a service-role-only RPC that locks the post and its social
 account, verifies their relationship and workspace, and inserts or compares the
 snapshot in the same transaction. Reassignment must wait for the locks or be
 observed before insertion. PostgreSQL execution and concurrent behavior still

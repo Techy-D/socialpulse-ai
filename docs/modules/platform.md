@@ -253,6 +253,115 @@ If the process stops after the retry transition but before a new claim, the sche
 
 Worker tests use mocked schedule/RPC state and fake adapters; they do not prove PostgreSQL row-lock behavior. Migration 0026 has not been applied or validated against a disposable PostgreSQL instance in this work. No live provider calls were made. LinkedIn is simulation-only, so its generated provider ID/URL are not a real social post. There is no automatic scheduled dispatch; an operator or separately approved operational process must invoke tasks.
 
+# Day 9: Scheduled publishing worker
+
+The Day 9 worker adds an explicitly invoked publishing path alongside the Day 8 workspace publishing queue. The queue remains responsible for user-facing schedule listing, rescheduling and dropping. The worker receives a persisted schedule ID and loads the remaining publication context through the atomic claim RPC.
+
+## Operation
+
+The publish task is app.workers.publishing.publish_schedule. It claims a due schedule, verifies the linked draft is scheduled and approved, and checks retry timing and lease state. Claiming increments the total-attempt count and moves the draft to publishing. Publication is explicitly restricted to LinkedInMockAdapter. YouTube and Instagram are rejected before adapter construction.
+
+On success, the worker calls finish_scheduled_publication with the mock provider ID and a simulated LinkedIn-style URL. The RPC persists provider_post_id, published_url and published_at on schedules and transitions the draft to published. On handled failure, the worker passes a short error code. Rate-limit errors may be retryable; other handled failures are terminal.
+
+The retry task is app.workers.publishing.retry_failed_schedule. Operators pass only a schedule ID. The worker reads that schedule's retained fence and next_attempt_at, rejects missing/invalid/not-due/exhausted state, and asks retry_failed_publication to consume the fence. The RPC rechecks lifecycle, approval, attempt budget, due time and token atomically. After a successful failed-to-scheduled transition, the task invokes the normal publish path, which performs a new claim and gets a fresh lease token.
+
+Attempts count total claims: the initial claim is attempt 1. The worker uses YOUTUBE_SYNC_MAX_RETRIES plus one as its total-attempt budget. The default is six total attempts; the supported setting maximum permits up to 21 total attempts, which is also the SQL ceiling.
+
+## Manual invocation and dispatch
+
+Celery imports app.workers.publishing so the tasks are available to a worker. The module import only registers task definitions; it does not publish anything. There is deliberately no publishing entry in celery_app.py's Beat schedule and no polling dispatcher or alternate automatic trigger.
+
+From the backend environment, an operator can invoke:
+
+    celery -A app.workers.celery_app:celery_app call app.workers.publishing.publish_schedule --args='["<schedule-uuid>"]'
+
+For a due retained retry:
+
+    celery -A app.workers.celery_app:celery_app call app.workers.publishing.retry_failed_schedule --args='["<schedule-uuid>"]'
+
+The retry task does not accept a caller-supplied lease token. RPC errors are returned as stable sanitized statuses: retry_conflict, approval_rejected, schedule_missing, or database_error. Prechecks distinguish retry_not_due, retry_exhausted and retry_unavailable. No raw database details or token values are included in results or logs.
+
+After the retry RPC succeeds, `execute_retry()` returns a worker-helper outcome. `retry_published` means the normal path acquired a fresh claim and returned a published result. `retry_scheduled_not_claimed` means the failed-to-scheduled transition succeeded but the subsequent claim returned no schedule; publication is unconfirmed and an operator can invoke `publish_schedule` again. `retry_publication_failed` means the transition succeeded but the publication path did not confirm publication. If its allowlisted `publication_status` is `persistence_pending`, the mock provider returned success while local result persistence failed, so reconciliation is required. These helper outcomes are distinct from the retry RPC's `status=scheduled` result and do not start automatic retries.
+
+## Lease ambiguity and persistence failures
+
+The claim RPC refuses schedules with residual token or expiry fields, including expired leases. A retryable failure is distinct: finish records failed, retains its attempt token, sets lease expiry to NULL and stores next_attempt_at. The retry RPC consumes that token once before returning the draft to scheduled.
+
+If the process stops after the retry transition but before a new claim, the schedule remains recoverable through a manual publish_schedule invocation. If it stops after claim, the draft remains publishing with a lease. A provider call may have succeeded before local persistence failed; the worker returns persistence_pending and does not republish. Expired or otherwise ambiguous lease state requires explicit reconciliation rather than automatic replay.
+
+## Validation and limitations
+
+Worker tests use mocked schedule/RPC state and fake adapters; they do not prove PostgreSQL row-lock behavior. Migration 0026 has not been applied or validated against a disposable PostgreSQL instance in this work. No live provider calls were made. LinkedIn is simulation-only, so its generated provider ID/URL are not a real social post. There is no automatic scheduled dispatch; an operator or separately approved operational process must invoke tasks.
+
+# Platform module: security and access control (Day 12)
+
+## Data flow
+
+Rate limit (per IP) -> Supabase token check -> membership or role check -> handler. The handler uses the service role, so each query must filter by the verified workspace. Log redaction is installed in `app/main.py` and `app/workers/celery_app.py`.
+
+Draft transitions (including discard and drop) are also role-checked inside the database function.
+
+## Endpoints and checks
+
+| Endpoint | Check | Test |
+|---|---|---|
+| GET `/api/v1/health` | public | test_health.py |
+| GET `/api/v1/protected` | signed in; returns no workspace data | test_workspace_isolation.py (401) |
+| GET `/api/v1/supabase/connection` | signed in; returns no workspace data | test_workspace_isolation.py (401) |
+| POST `/api/v1/workspaces/{workspace_id}/youtube/oauth/authorize` | owner/admin | test_workspace_isolation.py, test_role_permissions.py |
+| GET `/api/v1/youtube/oauth/callback` | single-use OAuth state, then membership and role | test_workspace_membership.py |
+| GET `/api/v1/workspaces/{workspace_id}/sync-jobs` | workspace member | test_workspace_isolation.py |
+| GET `/api/v1/workspaces/{workspace_id}/sync-jobs/{job_id}` | workspace member | test_workspace_isolation.py |
+| GET `/api/v1/notifications` | signed in; rows filtered by user_id | test_workspace_isolation.py (401), test_notifications_api.py |
+| PATCH `/api/v1/notifications/{notification_id}/read` | signed in; rows filtered by user_id | test_workspace_isolation.py (401), test_notifications_api.py |
+| GET `/api/v1/notifications/preferences` | signed in; rows filtered by user_id | test_workspace_isolation.py (401), test_notifications_api.py |
+| PUT `/api/v1/notifications/preferences` | signed in; rows filtered by user_id | test_workspace_isolation.py (401), test_notifications_api.py |
+| GET `/api/v1/notifications/deliveries` | signed in; rows filtered by user_id | test_workspace_isolation.py (401), test_notifications_api.py |
+| POST `/api/v1/workspaces/{workspace_id}/drafts/{draft_id}/transitions` | workspace member | test_workspace_isolation.py |
+| POST `/api/v1/workspaces/{workspace_id}/drafts` | workspace member | test_workspace_isolation.py |
+| PATCH `/api/v1/workspaces/{workspace_id}/drafts/{draft_id}` | workspace member | test_workspace_isolation.py |
+| DELETE `/api/v1/workspaces/{workspace_id}/drafts/{draft_id}` | workspace member | test_workspace_isolation.py |
+| POST `/api/v1/workspaces/{workspace_id}/drafts/{draft_id}/review` | workspace member | test_workspace_isolation.py |
+| POST `/api/v1/workspaces/{workspace_id}/drafts/{draft_id}/regenerate` | workspace member | test_workspace_isolation.py |
+| GET `/api/v1/workspaces/{workspace_id}/drafts/{draft_id}/versions` | workspace member | test_workspace_isolation.py |
+| GET `/api/v1/workspaces/{workspace_id}/drafts/{draft_id}/compare` | workspace member | test_workspace_isolation.py |
+| GET `/api/v1/workspaces/{workspace_id}/analytics/habits` | workspace member | test_workspace_isolation.py |
+| GET `/api/v1/workspaces/{workspace_id}/analytics/strategy` | workspace member | test_workspace_isolation.py |
+| GET `/api/v1/workspaces/{workspace_id}/analytics/products/{product_id}/performance` | workspace member | test_workspace_isolation.py |
+| GET `/api/v1/workspaces/{workspace_id}/analytics/topics/{topic}/performance` | workspace member | test_workspace_isolation.py |
+| GET `/api/v1/workspaces/{workspace_id}/posts/{post_id}/diagnosis` | workspace member | test_workspace_isolation.py |
+| GET `/api/v1/workspaces/{workspace_id}/dashboard/overview` | workspace member | test_workspace_isolation.py |
+| POST `/api/v1/workspaces/{workspace_id}/publishing-queue/{schedule_id}/reschedule` | owner/admin | test_workspace_isolation.py |
+| POST `/api/v1/workspaces/{workspace_id}/publishing-queue/{schedule_id}/drop` | workspace member | test_workspace_isolation.py |
+| GET `/api/v1/workspaces/{workspace_id}/publishing-queue` | workspace member | test_workspace_isolation.py |
+| POST `/api/v1/audience/themes` | signed in; returns no workspace data | test_workspace_isolation.py (401) |
+| POST `/api/v1/workspaces/{workspace_id}/images/analyze` | workspace member | test_workspace_isolation.py |
+| POST `/api/v1/workspaces/{workspace_id}/alerts/negative-sentiment/evaluate` | workspace member | test_workspace_isolation.py |
+| GET `/api/v1/workspaces/{workspace_id}/audit-logs` | owner/admin | test_workspace_isolation.py, test_role_permissions.py |
+| POST `/api/v1/workspaces/{workspace_id}/images/generate` | workspace member | test_workspace_isolation.py |
+| POST `/api/v1/workspaces/{workspace_id}/products/{product_id}/relevance` | workspace member | test_workspace_isolation.py |
+| GET `/api/v1/workspaces/{workspace_id}/opportunities` | workspace member | test_workspace_isolation.py |
+| POST `/api/v1/workspaces/{workspace_id}/opportunities/{opportunity_id}/accept` | workspace member | test_workspace_isolation.py |
+| POST `/api/v1/workspaces/{workspace_id}/opportunities/{opportunity_id}/reject` | workspace member | test_workspace_isolation.py |
+| POST `/api/v1/workspaces/{workspace_id}/opportunities/{opportunity_id}/generate-drafts` | workspace member | test_workspace_isolation.py |
+
+## How to test
+
+```bash
+pytest tests/test_log_redaction.py tests/test_workspace_isolation.py \
+       tests/test_role_permissions.py tests/test_api_rate_limit.py
+```
+
+## Deployment step
+
+Apply `supabase/migrations/0027_audit_logs_admin_only.sql`.
+
+## Known gaps
+
+- Rate limit counters are per process; a shared Redis store would be needed for several workers.
+- Redaction is pattern-based.
+- The isolation test covers non-members. It does not try another workspace's object ID under the caller's own workspace.
+- Migration 0027 has no automated test.
 
 # Day 10: Post-publication monitoring schedule
 
@@ -269,7 +378,7 @@ Run one Beat process. A renewable Redis lease on the broker prevents overlapping
 healthy. Lease loss stops the task between workspaces. An in-flight workspace can continue
 during a Redis outage, so strict database fencing is not guaranteed. Message expiry limits
 stale queued deliveries.
-The service uses migration 0027's service-role-only snapshot RPC. It locks the
+The service uses migration 0029's service-role-only snapshot RPC. It locks the
 post and account, rechecks ownership, and inserts or compares the immutable snapshot in
 one transaction. PostgreSQL execution and concurrency have not been verified in this
 environment.

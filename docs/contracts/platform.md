@@ -239,12 +239,12 @@ workspace can continue during a Redis outage, so strict database fencing is not 
 Delivery expiry also limits stale queued work.
 
 The service accepts one timezone-aware `snapshot_at` value per invocation. Reuse that exact
-value when retrying. Migration 0027 defines the service-role-only
+value when retrying. Migration 0029 defines the service-role-only
 `persist_post_metric_snapshot` RPC. It locks the post and account, rechecks their workspace
 relationship and published status, then inserts or compares the immutable snapshot in one
 transaction. Identical replays return `persisted` with `identical_replay`; conflicting values
 return `conflict` without changing the original. Stale ownership returns `skipped`.
-Migration 0027 has not been applied or live-schema-verified. PostgreSQL locking and RPC
+Migration 0029 has not been applied or live-schema-verified. PostgreSQL locking and RPC
 execution require disposable-database validation before deployment.
 
 Example periodic task result:
@@ -1094,7 +1094,7 @@ Provider errors retain `status=provider_error`, and historical rows without meta
 `status=unknown` and null values. Raw provider error details are never returned.
 
 These reads use PostgREST relationship filters through the post and social account. The
-relationships and migration 0027 must be present in the deployed schema. Baselines are
+relationships and migration 0029 must be present in the deployed schema. Baselines are
 computed on demand using the latest eligible embedded snapshot per peer, with one query per
 post page. Reads across multiple requests do not form a database snapshot, so concurrent
 changes can affect pagination or comparisons.

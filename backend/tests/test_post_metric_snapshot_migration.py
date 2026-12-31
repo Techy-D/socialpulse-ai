@@ -4,7 +4,7 @@ MIGRATION = (
     Path(__file__).resolve().parents[2]
     / "supabase"
     / "migrations"
-    / "0027_post_metric_snapshot_availability.sql"
+    / "0029_post_metric_snapshot_availability.sql"
 )
 
 

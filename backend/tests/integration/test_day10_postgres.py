@@ -1,4 +1,4 @@
-"""Opt-in integration tests for migration 0027 on a fresh disposable PostgreSQL.
+"""Opt-in integration tests for migration 0029 on a fresh disposable PostgreSQL.
 
 Requires psql on PATH. Uses a representative schema, not a production schema
 replica. The fixed target and empty-database check prevent accidental use of a
@@ -20,7 +20,7 @@ pytestmark = pytest.mark.skipif(
 _TARGET = "postgresql://day10_test:day10_test@127.0.0.1:5432/socialpulse_day10_test"
 _ROOT = Path(__file__).resolve().parents[3]
 _SCHEMA = Path(__file__).parent / "sql" / "day10_schema.sql"
-_MIGRATION = _ROOT / "supabase" / "migrations" / "0027_post_metric_snapshot_availability.sql"
+_MIGRATION = _ROOT / "supabase" / "migrations" / "0029_post_metric_snapshot_availability.sql"
 
 
 def _command():
