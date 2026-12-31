@@ -12,6 +12,7 @@ from app.llm.errors import (
 )
 from app.llm.local import generate_local
 from app.llm.router import PRIMARY_MODEL, build_router
+from app.llm.tracing import end_observation, start_observation
 
 logger = logging.getLogger(__name__)
 
@@ -53,20 +54,94 @@ async def generate(
     the limit raises ``TokenBudgetExceededError``; one that stopped because it
     reached the limit raises ``OutputTruncatedError``. Neither is retried or
     sent to the local fallback.
+
+    When ``settings.langfuse_enabled`` is true, the request and each provider
+    attempt are traced with metadata only.
     """
 
+    if provider not in ("cloud", "ollama"):
+        raise ValueError("provider must be either 'cloud' or 'ollama'")
+
+    trace = start_observation("llm.generate", metadata={"task": task})
+
+    try:
+        result = await _route(
+            messages,
+            task=task,
+            provider=provider,
+            response_model=response_model,
+            fallback_to_local=fallback_to_local,
+            local_timeout_seconds=local_timeout_seconds,
+            model=model,
+            trace=trace,
+        )
+    except BaseException as exc:
+        end_observation(trace, metadata={"task": task}, error=exc)
+        raise
+
+    end_observation(
+        trace,
+        metadata={
+            "task": task,
+            "provider": result["provider"],
+            "model": result["model"],
+            "fallback_used": provider == "cloud" and result["provider"] == "ollama",
+        },
+    )
+
+    return result
+
+
+async def _route(
+    messages: list[dict[str, Any]],
+    *,
+    task: str,
+    provider: str,
+    response_model: type[BaseModel] | None,
+    fallback_to_local: bool,
+    local_timeout_seconds: float,
+    model: str,
+    trace: Any,
+) -> dict[str, Any]:
+    """Run the cloud or local attempt, including the local fallback."""
+
     if provider == "ollama":
-        return await generate_local(
+        return await _generate_local_traced(
             messages,
             task=task,
             response_model=response_model,
             timeout_seconds=local_timeout_seconds,
+            trace=trace,
+            is_fallback=False,
         )
 
-    if provider != "cloud":
-        raise ValueError("provider must be either 'cloud' or 'ollama'")
-
     limit = settings.llm_max_completion_tokens
+
+    # Filled in as the response arrives, so failures can still report them.
+    usage = None
+    provider_name = "unknown"
+    actual_model = None
+
+    attempt = start_observation(
+        "llm.cloud",
+        parent=trace,
+        model=model,
+        metadata={"task": task, "is_fallback": False},
+    )
+
+    def finish_attempt(error: BaseException | None = None) -> None:
+        end_observation(
+            attempt,
+            metadata={
+                "task": task,
+                "provider": provider_name,
+                "model": actual_model or model,
+                "is_fallback": False,
+            },
+            error=error,
+            model=actual_model,
+            usage=_trace_usage(usage),
+        )
 
     try:
         response = await get_router().acompletion(
@@ -106,6 +181,8 @@ async def generate(
             },
         )
 
+        finish_attempt()
+
         return {
             "content": content,
             "provider": provider_name,
@@ -113,10 +190,12 @@ async def generate(
             "usage": usage_data,
         }
 
-
-    except LLMTokenLimitError:
+    except LLMTokenLimitError as exc:
+        finish_attempt(exc)
         raise
     except Exception as exc:
+        finish_attempt(exc)
+
         if not fallback_to_local or not settings.ollama_fallback_enabled:
             raise
 
@@ -125,12 +204,68 @@ async def generate(
             extra={"task": task, "error_type": type(exc).__name__},
         )
 
-        return await generate_local(
+        return await _generate_local_traced(
             messages,
             task=task,
             response_model=response_model,
             timeout_seconds=local_timeout_seconds,
+            trace=trace,
+            is_fallback=True,
         )
+    except BaseException as exc:
+        # Cancellation: close the observation without changing what is raised.
+        finish_attempt(exc)
+        raise
+
+
+async def _generate_local_traced(
+    messages: list[dict[str, Any]],
+    *,
+    task: str,
+    response_model: type[BaseModel] | None,
+    timeout_seconds: float,
+    trace: Any,
+    is_fallback: bool,
+) -> dict[str, Any]:
+    """Call ``generate_local`` and trace the attempt."""
+    metadata = {
+        "task": task,
+        "provider": "ollama",
+        "model": settings.ollama_model,
+        "is_fallback": is_fallback,
+    }
+    attempt = start_observation(
+        "llm.ollama", parent=trace, model=settings.ollama_model, metadata=metadata
+    )
+
+    try:
+        result = await generate_local(
+            messages,
+            task=task,
+            response_model=response_model,
+            timeout_seconds=timeout_seconds,
+        )
+    except BaseException as exc:
+        # Token-limit errors carry a completion count; other errors have none.
+        end_observation(
+            attempt,
+            metadata=metadata,
+            error=exc,
+            usage=_trace_usage({"completion_tokens": getattr(exc, "completion_tokens", None)}),
+        )
+        raise
+
+    end_observation(attempt, metadata=metadata, usage=_trace_usage(result.get("usage")))
+
+    return result
+
+
+def _trace_usage(usage: Any) -> dict[str, int]:
+    """Convert usage to Langfuse keys, omitting counts that are unknown."""
+    keys = dict(zip(_USAGE_FIELDS, ("input", "output", "total")))
+    counts = {key: _token_count(usage, name) for name, key in keys.items()}
+
+    return {key: value for key, value in counts.items() if value is not None}
 
 
 def _token_count(usage: Any, name: str) -> int | None:

@@ -1,0 +1,6 @@
+{
+  "cross_workspace": {"status": 403, "body": {"detail": "Not a member of this workspace"}},
+  "member_reads_audit_logs": {"status": 403, "body": {"detail": "Insufficient workspace permissions"}},
+  "rate_limited": {"status": 429, "body": {"detail": "Rate limit exceeded. Try again later."}},
+  "log_line": "GET /api/v1/youtube/oauth/callback?code=[REDACTED]&state=[REDACTED]"
+}

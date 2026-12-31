@@ -725,7 +725,7 @@ def _mock_agent(monkeypatch, error=None):
     """Replace the strategy agent; returns the analyses it was called with."""
     calls = []
 
-    async def fake_generate(analysis):
+    async def fake_generate(analysis, *, workspace_id=None):
         calls.append(analysis)
         if error is not None:
             raise error
