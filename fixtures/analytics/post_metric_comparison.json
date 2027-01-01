@@ -1,0 +1,90 @@
+{
+  "workspace_id": "11111111-1111-1111-1111-111111111111",
+  "post_id": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+  "against": "previous",
+  "latest": {
+    "recorded_at": "2026-01-02T00:00:00+00:00",
+    "status": "success",
+    "values": {
+      "views": 30.0,
+      "reach": null,
+      "impressions": null,
+      "likes": 0.0,
+      "comments": null,
+      "shares": null
+    },
+    "availability": {
+      "views": "available",
+      "reach": "unavailable",
+      "impressions": "unavailable",
+      "likes": "available",
+      "comments": "unavailable",
+      "shares": "unavailable"
+    }
+  },
+  "previous": {
+    "recorded_at": "2026-01-01T00:00:00+00:00",
+    "status": "success",
+    "values": {
+      "views": 0.0,
+      "reach": null,
+      "impressions": null,
+      "likes": 0.0,
+      "comments": null,
+      "shares": null
+    },
+    "availability": {
+      "views": "available",
+      "reach": "unavailable",
+      "impressions": "unavailable",
+      "likes": "available",
+      "comments": "unavailable",
+      "shares": "unavailable"
+    }
+  },
+  "baseline": null,
+  "metrics": {
+    "views": {
+      "status": "ok",
+      "current": 30.0,
+      "reference": 0.0,
+      "change": 30.0,
+      "percent_change": null
+    },
+    "reach": {
+      "status": "unavailable",
+      "current": null,
+      "reference": null,
+      "change": null,
+      "percent_change": null
+    },
+    "impressions": {
+      "status": "unavailable",
+      "current": null,
+      "reference": null,
+      "change": null,
+      "percent_change": null
+    },
+    "likes": {
+      "status": "ok",
+      "current": 0.0,
+      "reference": 0.0,
+      "change": 0.0,
+      "percent_change": null
+    },
+    "comments": {
+      "status": "unavailable",
+      "current": null,
+      "reference": null,
+      "change": null,
+      "percent_change": null
+    },
+    "shares": {
+      "status": "unavailable",
+      "current": null,
+      "reference": null,
+      "change": null,
+      "percent_change": null
+    }
+  }
+}

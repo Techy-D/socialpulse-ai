@@ -25,7 +25,23 @@ def _mock_http(monkeypatch, routes):
 
     def handler(request):
         calls.append(request)
-        return routes[request.url.path.rsplit("/", 1)[-1]](request)
+        route_name = request.url.path.rsplit("/", 1)[-1]
+        if route_name == "videos" and route_name not in routes:
+            items = [
+                {
+                    "id": video_id,
+                    "snippet": {
+                        "title": f"Title {video_id}",
+                        "description": "desc",
+                        "publishedAt": "2026-01-01T00:00:00Z",
+                    },
+                    "status": {"privacyStatus": "public", "uploadStatus": "processed"},
+                }
+                for video_id in request.url.params.get("id", "").split(",")
+                if video_id
+            ]
+            return httpx.Response(200, json={"items": items})
+        return routes[route_name](request)
 
     real = httpx.AsyncClient
 
@@ -138,9 +154,37 @@ def test_fetch_posts_stops_at_since(monkeypatch):
         _playlist_item("v2", "2026-02-01T00:00:00Z"),
         _playlist_item("v3", "2025-12-01T00:00:00Z"),
     ]
+    def videos(request):
+        dates = {
+            "v1": "2026-03-01T00:00:00Z",
+            "v2": "2026-02-01T00:00:00Z",
+            "v3": "2025-12-01T00:00:00Z",
+        }
+        return httpx.Response(
+            200,
+            json={
+                "items": [
+                    {
+                        "id": video_id,
+                        "snippet": {
+                            "title": f"Title {video_id}",
+                            "description": "desc",
+                            "publishedAt": dates[video_id],
+                        },
+                        "status": {"privacyStatus": "public", "uploadStatus": "processed"},
+                    }
+                    for video_id in request.url.params.get("id", "").split(",")
+                ]
+            },
+        )
+
     _mock_http(
         monkeypatch,
-        {"channels": _json(CHANNEL), "playlistItems": _json({"items": items})},
+        {
+            "channels": _json(CHANNEL),
+            "playlistItems": _json({"items": items}),
+            "videos": videos,
+        },
     )
 
     posts = asyncio.run(YouTubeAdapter().fetch_posts(TOKEN, since=datetime(2026, 1, 1, tzinfo=UTC)))
@@ -157,12 +201,232 @@ def test_fetch_posts_skips_private_and_malformed_items(monkeypatch):
     ]
     _mock_http(
         monkeypatch,
-        {"channels": _json(CHANNEL), "playlistItems": _json({"items": items})},
+        {
+            "channels": _json(CHANNEL),
+            "playlistItems": _json({"items": items}),
+            "videos": _json(
+                {
+                    "items": [
+                        {
+                            "id": "private",
+                            "snippet": {"publishedAt": "2026-01-01T00:00:00Z"},
+                            "status": {"privacyStatus": "private", "uploadStatus": "processed"},
+                        },
+                        {
+                            "id": "ok",
+                            "snippet": {
+                                "title": "Title ok",
+                                "description": "desc",
+                                "publishedAt": "2026-01-01T00:00:00Z",
+                            },
+                            "status": {"privacyStatus": "public", "uploadStatus": "processed"},
+                        },
+                    ]
+                }
+            ),
+        },
     )
 
     posts = asyncio.run(YouTubeAdapter().fetch_posts(TOKEN))
 
     assert [p["id"] for p in posts] == ["ok"]
+
+
+@pytest.mark.parametrize(
+    "status",
+    [
+        {"privacyStatus": "private", "uploadStatus": "processed", "publishAt": "2099-01-01T00:00:00Z"},
+        {"privacyStatus": "unlisted", "uploadStatus": "processed"},
+        {"privacyStatus": "public", "uploadStatus": "uploaded"},
+        {"privacyStatus": "public", "uploadStatus": "processed", "publishAt": "2099-01-01T00:00:00Z"},
+        {},
+    ],
+)
+def test_fetch_posts_excludes_private_unlisted_scheduled_and_unknown_states(monkeypatch, status):
+    _mock_http(
+        monkeypatch,
+        {
+            "channels": _json(CHANNEL),
+            "playlistItems": _json({"items": [_playlist_item("v1")]}),
+            "videos": _json(
+                {
+                    "items": [
+                        {
+                            "id": "v1",
+                            "snippet": {"publishedAt": "2026-01-01T00:00:00Z"},
+                            "status": status,
+                        }
+                    ]
+                }
+            ),
+        },
+    )
+
+    assert asyncio.run(YouTubeAdapter().fetch_posts(TOKEN)) == []
+
+
+def test_fetch_posts_accepts_explicit_null_publish_at(monkeypatch):
+    _mock_http(
+        monkeypatch,
+        {
+            "channels": _json(CHANNEL),
+            "playlistItems": _json({"items": [_playlist_item("v1")]}),
+            "videos": _json(
+                {
+                    "items": [
+                        {
+                            "id": "v1",
+                            "snippet": {"publishedAt": "2026-01-01T00:00:00Z"},
+                            "status": {
+                                "privacyStatus": "public",
+                                "uploadStatus": "processed",
+                                "publishAt": None,
+                            },
+                        }
+                    ]
+                }
+            ),
+        },
+    )
+
+    posts = asyncio.run(YouTubeAdapter().fetch_posts(TOKEN))
+    assert [post["id"] for post in posts] == ["v1"]
+
+
+@pytest.mark.parametrize(
+    "published_at",
+    [None, "not-a-time", "2026-01-01T00:00:00", "2099-01-01T00:00:00Z"],
+)
+def test_fetch_posts_excludes_missing_invalid_and_future_publication_times(monkeypatch, published_at):
+    snippet = {"title": "Title", "description": "desc"}
+    if published_at is not None:
+        snippet["publishedAt"] = published_at
+    _mock_http(
+        monkeypatch,
+        {
+            "channels": _json(CHANNEL),
+            "playlistItems": _json({"items": [_playlist_item("v1")]}),
+            "videos": _json(
+                {
+                    "items": [
+                        {
+                            "id": "v1",
+                            "snippet": snippet,
+                            "status": {"privacyStatus": "public", "uploadStatus": "processed"},
+                        }
+                    ]
+                }
+            ),
+        },
+    )
+
+    assert asyncio.run(YouTubeAdapter().fetch_posts(TOKEN)) == []
+
+
+def test_fetch_posts_excludes_deleted_or_unavailable_video_missing_from_metadata(monkeypatch):
+    _mock_http(
+        monkeypatch,
+        {
+            "channels": _json(CHANNEL),
+            "playlistItems": _json({"items": [_playlist_item("deleted")]}),
+            "videos": _json({"items": []}),
+        },
+    )
+
+    assert asyncio.run(YouTubeAdapter().fetch_posts(TOKEN)) == []
+
+
+def test_fetch_posts_metadata_lookup_failure_fails_safely(monkeypatch):
+    _mock_http(
+        monkeypatch,
+        {
+            "channels": _json(CHANNEL),
+            "playlistItems": _json({"items": [_playlist_item("v1")]}),
+            "videos": _json({"error": {}}, status=503),
+        },
+    )
+
+    with pytest.raises(AdapterError):
+        asyncio.run(YouTubeAdapter().fetch_posts(TOKEN))
+
+
+def test_fetch_posts_malformed_video_metadata_fails_closed(monkeypatch):
+    _mock_http(
+        monkeypatch,
+        {
+            "channels": _json(CHANNEL),
+            "playlistItems": _json({"items": [_playlist_item("v1")]}),
+            "videos": _json({"items": "malformed"}),
+        },
+    )
+
+    with pytest.raises(AdapterError):
+        asyncio.run(YouTubeAdapter().fetch_posts(TOKEN))
+
+
+def test_targeted_publication_verification_batches_at_50_without_playlist_fetch(monkeypatch):
+    calls = _mock_http(
+        monkeypatch,
+        {
+            "videos": lambda request: httpx.Response(
+                200,
+                json={
+                    "items": [
+                        {
+                            "id": video_id,
+                            "snippet": {"publishedAt": "2026-01-01T00:00:00Z"},
+                            "status": {"privacyStatus": "public", "uploadStatus": "processed"},
+                        }
+                        for video_id in request.url.params.get("id", "").split(",")
+                    ]
+                },
+            )
+        },
+    )
+    ids = [f"video-{index}" for index in range(51)]
+
+    results = asyncio.run(YouTubeAdapter().verify_publication(TOKEN, ids))
+
+    video_calls = _calls_to(calls, "videos")
+    assert [len(call.url.params["id"].split(",")) for call in video_calls] == [50, 1]
+    assert all(call.url.params["part"] == "snippet,status" for call in video_calls)
+    assert len(results) == 51
+    assert all(result.eligible for result in results.values())
+    assert not _calls_to(calls, "playlistItems")
+
+
+@pytest.mark.parametrize(
+    ("status", "published_at", "expected_reason"),
+    [
+        ("malformed", "2026-01-01T00:00:00Z", "unknown_state"),
+        ({"privacyStatus": "public", "uploadStatus": "processed", "publishAt": {}}, "2026-01-01T00:00:00Z", "unknown_schedule_state"),
+        ({"privacyStatus": "public", "uploadStatus": "processed", "publishAt": None}, "bad-time", "invalid_publication_timestamp"),
+    ],
+)
+def test_targeted_publication_verification_rejects_malformed_provider_state(
+    monkeypatch, status, published_at, expected_reason
+):
+    _mock_http(
+        monkeypatch,
+        {
+            "videos": _json(
+                {
+                    "items": [
+                        {
+                            "id": "video-1",
+                            "snippet": {"publishedAt": published_at},
+                            "status": status,
+                        }
+                    ]
+                }
+            )
+        },
+    )
+
+    result = asyncio.run(YouTubeAdapter().verify_publication(TOKEN, ["video-1"]))
+
+    assert result["video-1"].eligible is False
+    assert result["video-1"].reason == expected_reason
 
 
 def test_fetch_posts_stops_on_repeated_page_token(monkeypatch):
@@ -381,6 +645,9 @@ def test_normalized_youtube_posts_use_shared_content_field(monkeypatch):
     assert posts[0]["title"] == "Title v1"
     assert posts[0]["published_at"] == "2026-01-01T00:00:00Z"
     assert posts[0]["url"] == "https://www.youtube.com/watch?v=v1"
+    assert posts[0]["publication_verified"] is True
+    assert posts[0]["publication_status"] == "published"
+    assert posts[0]["visibility"] == "public"
 
 
 def test_normalized_youtube_metrics_include_missing_video_and_fields(monkeypatch):

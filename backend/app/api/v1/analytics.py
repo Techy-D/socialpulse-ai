@@ -48,7 +48,7 @@ POSTS_PAGE_SIZE = 1000
 
 _POST_COLUMNS = (
     "id,social_account_id,post_type,status,published_at,"
-    "post_metrics(recorded_at,views,likes,comments,shares,reach,impressions)"
+    "post_metrics(recorded_at,views,likes,comments,shares,reach,impressions,metric_snapshot)"
 )
 
 
@@ -162,7 +162,7 @@ def _load_posts_with_content(client, account_ids: list[str]) -> list[dict]:
 
     columns = (
         "id,social_account_id,content,post_type,status,published_at,"
-        "post_metrics(recorded_at,views,likes,comments,shares,reach,impressions)"
+        "post_metrics(recorded_at,views,likes,comments,shares,reach,impressions,metric_snapshot)"
     )
 
     while True:

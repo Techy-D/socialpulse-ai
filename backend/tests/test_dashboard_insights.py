@@ -24,6 +24,14 @@ def make_post(
                 "likes": likes,
                 "comments": 0,
                 "shares": 0,
+                "metric_snapshot": {
+                    "status": "success",
+                    "values": {"views": views, "likes": likes, "comments": 0, "shares": 0},
+                    "availability": {
+                        "views": "available", "likes": "available",
+                        "comments": "available", "shares": "available",
+                    },
+                },
             }
         ],
     }

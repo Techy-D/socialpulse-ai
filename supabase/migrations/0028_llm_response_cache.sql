@@ -1,4 +1,4 @@
--- 0027_llm_response_cache.sql
+-- 0028_llm_response_cache.sql
 -- Backend-only, workspace-scoped cache for successful LLM responses.
 
 begin;

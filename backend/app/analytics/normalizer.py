@@ -13,10 +13,17 @@ METRIC_ALIASES = {
 def get_metric_value(data, aliases):
     for key in aliases:
         if key in data and data[key] is not None:
-            try:
-                return int(data[key])
-            except (ValueError, TypeError):
+            value = data[key]
+            if isinstance(value, bool):
                 return None
+            if isinstance(value, int):
+                return value if value >= 0 else None
+            if isinstance(value, str) and value.isascii() and value.isdigit():
+                try:
+                    return int(value)
+                except ValueError:
+                    return None
+            return None
     return None
 
 

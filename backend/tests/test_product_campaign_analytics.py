@@ -2,6 +2,7 @@ from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
+from metric_fixture_helpers import measured_snapshot
 
 from app.api.v1 import analytics as analytics_api
 from app.core import auth as auth_module
@@ -74,7 +75,7 @@ def make_post(post_id, account_id, content, views, recorded_at):
         "status": "published",
         "published_at": "2026-12-10T09:00:00+00:00",
         "post_metrics": [
-            {
+            measured_snapshot({
                 "recorded_at": recorded_at,
                 "views": views,
                 "reach": views,
@@ -82,7 +83,7 @@ def make_post(post_id, account_id, content, views, recorded_at):
                 "likes": 20,
                 "comments": 5,
                 "shares": 3,
-            }
+            })
         ],
     }
 
@@ -225,7 +226,7 @@ def test_product_performance_uses_latest_metric_snapshot(client, db):
         if row["id"] == "post-1"
     )
 
-    post["post_metrics"].append({
+    post["post_metrics"].append(measured_snapshot({
         "recorded_at": "2026-12-10T00:00:00+00:00",
         "views": 5000,
         "reach": 5000,
@@ -233,7 +234,7 @@ def test_product_performance_uses_latest_metric_snapshot(client, db):
         "likes": 100,
         "comments": 20,
         "shares": 10,
-    })
+    }))
 
     response = client.get(
         f"/api/v1/workspaces/{WS_A}/analytics/"

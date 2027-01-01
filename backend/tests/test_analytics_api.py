@@ -4,6 +4,7 @@ from types import SimpleNamespace
 import httpx
 import pytest
 from fastapi.testclient import TestClient
+from metric_fixture_helpers import measured_snapshot
 from postgrest.exceptions import APIError
 
 from app.api.v1 import analytics as analytics_api
@@ -24,7 +25,7 @@ ACC_TT_B = "bbbbbbbb-0000-0000-0000-00000000000c"
 
 POST_COLUMNS = (
     "id,social_account_id,post_type,status,published_at,"
-    "post_metrics(recorded_at,views,likes,comments,shares,reach,impressions)"
+    "post_metrics(recorded_at,views,likes,comments,shares,reach,impressions,metric_snapshot)"
 )
 RESPONSE_KEYS = {
     "workspace_id",
@@ -110,7 +111,7 @@ class _Client:
 
 
 def _snapshot(recorded_at="2026-12-20T00:00:00+00:00", **metrics):
-    return {"recorded_at": recorded_at, **metrics}
+    return measured_snapshot({"recorded_at": recorded_at, **metrics})
 
 
 def _post(post_id, account, published_at, snapshots=None, status="published", **extra):
@@ -131,7 +132,7 @@ def _rated(post_id, account, day, rate, hour=4):
         post_id,
         account,
         f"2026-12-{day:02d}T{hour:02d}:00:00+00:00",
-        [_snapshot(views=100, likes=rate)],
+        [_snapshot(views=100, likes=rate, comments=0, shares=0)],
     )
 
 
@@ -413,8 +414,8 @@ def test_accounts_without_published_posts(client, db, posts, reason):
 @pytest.mark.parametrize("reverse", [False, True])
 def test_latest_snapshot_is_used_regardless_of_order(client, db, reverse):
     snapshots = [
-        _snapshot("2026-12-10T00:00:00+00:00", views=100, likes=50),
-        _snapshot("2026-12-12T00:00:00+00:00", views=100, likes=10),
+        _snapshot("2026-12-10T00:00:00+00:00", views=100, likes=50, comments=0, shares=0),
+        _snapshot("2026-12-12T00:00:00+00:00", views=100, likes=10, comments=0, shares=0),
     ]
     if reverse:
         snapshots.reverse()
@@ -746,7 +747,7 @@ def _strategy_rows():
             f"s{day}",
             ACC_YT_A,
             f"2026-11-{day:02d}T{hour:02d}:00:00+00:00",
-            [_snapshot(views=100, likes=likes)],
+            [_snapshot(views=100, likes=likes, comments=0, shares=0)],
         )
         for days, hour, likes in (((2, 3, 4), 4, 10), ((16, 17, 18), 14, 5))
         for day in days

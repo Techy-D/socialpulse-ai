@@ -3,6 +3,8 @@
 import json
 from datetime import UTC, date, datetime, timedelta
 
+from metric_fixture_helpers import measured_snapshot
+
 from app.analytics.posting_habits import calculate_posting_habits
 from app.analytics.posting_time_analysis import analyze_posting_times
 from app.analytics.strategy_analysis import analyze_strategy
@@ -23,7 +25,8 @@ def post(
 ):
     """A post ``day`` days after START; engagement rate equals ``likes``."""
     published = datetime(2026, 11, 2, hour, tzinfo=UTC) + timedelta(days=day)
-    snapshot = {"recorded_at": published.isoformat(), "likes": likes, source: 100}
+    snapshot = measured_snapshot({"recorded_at": published.isoformat(), "likes": likes,
+                                  "comments": 0, "shares": 0, source: 100})
     return {
         "id": f"{platform}-{day}-{hour}",
         "status": status,

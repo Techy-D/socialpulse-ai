@@ -362,3 +362,23 @@ Apply `supabase/migrations/0027_audit_logs_admin_only.sql`.
 - Redaction is pattern-based.
 - The isolation test covers non-members. It does not try another workspace's object ID under the caller's own workspace.
 - Migration 0027 has no automated test.
+
+# Day 10: Post-publication monitoring schedule
+
+The existing Celery app includes `app.workers.post_monitoring` and one Beat entry named
+`monitor-published-post-metrics`. Configure `POST_MONITORING_INTERVAL_SECONDS` from 60 to
+86400 seconds; the default is 3600 seconds. Beat expires queued work after one cadence. The
+task pages social accounts to collect distinct workspace IDs, then calls the existing
+`monitor_workspace_posts` service and returns nested workspace summaries with per-post results.
+Provider or database failures produce `partial_failure`/`failed` statuses instead of successful
+completion. Celery is configured without a result backend, so task return data is not retained
+for later retrieval; worker logs/monitoring must be used operationally.
+
+Run one Beat process. A renewable Redis lease on the broker prevents overlapping tasks while
+healthy. Lease loss stops the task between workspaces. An in-flight workspace can continue
+during a Redis outage, so strict database fencing is not guaranteed. Message expiry limits
+stale queued deliveries.
+The service uses migration 0029's service-role-only snapshot RPC. It locks the
+post and account, rechecks ownership, and inserts or compares the immutable snapshot in
+one transaction. PostgreSQL execution and concurrency have not been verified in this
+environment.

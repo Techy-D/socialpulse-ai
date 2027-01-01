@@ -128,3 +128,13 @@ def test_youtube_and_mock_produce_same_model_structure():
     assert type(youtube_result) is type(mock_result)
 
     assert set(youtube_result.to_dict().keys()) == set(mock_result.to_dict().keys())
+
+
+def test_invalid_counts_are_not_promoted_to_measured_values():
+    result = normalize_metrics(
+        "youtube", "video", {"views": True, "likes": 1.5, "comments": -1, "shares": "0"}
+    )
+    assert result.views is None
+    assert result.likes is None
+    assert result.comments is None
+    assert result.shares == 0

@@ -23,13 +23,9 @@ def _flatten_post(post: dict[str, Any]) -> dict[str, Any]:
         "topic": post.get("topic") or "unknown",
     }
 
-    if snapshot is not None:
+    if "post_metrics" in post:
         for metric in METRIC_COLUMNS:
-            result[metric] = (
-                snapshot.get(metric)
-                if isinstance(snapshot, dict)
-                else getattr(snapshot, metric, None)
-            )
+            result[metric] = getattr(snapshot, metric, None)
 
     return result
 

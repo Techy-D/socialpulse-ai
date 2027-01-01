@@ -62,20 +62,34 @@ The caller supplies the access token.
 
 1. Validate the social account ID and access token.
 2. Fetch posts through the platform adapter.
-3. Remove duplicate posts using platform post IDs.
+3. Remove duplicate posts using platform post IDs. YouTube rows are marked published
+   only after the adapter verifies public privacy, processed upload state, no scheduled
+   `publishAt`, and a valid past provider timestamp.
 4. Fetch metrics for the retrieved posts.
 5. Normalize metrics into the common model.
-6. Upsert posts into the posts table.
+6. Upsert posts into the posts table, marking only verified public YouTube records as
+   published.
 7. Retrieve database post IDs.
-8. Store metric snapshots in the post_metrics table.
+8. Store metric snapshots in the post_metrics table with explicit `metric_snapshot` values
+   and per-metric availability. Missing or unsupported metrics are unavailable, not measured
+   zeroes; historical rows without metadata have unknown availability.
 
 Posts are upserted using:
 
 `social_account_id,platform_post_id`
 
-Metric snapshots are upserted using:
+Metric snapshots use the immutable identity:
 
 `post_id,recorded_at`
+
+Persistence performs conflict-ignoring insertion and read-back. An identical replay
+is reported as persisted; different content for an existing identity is reported as
+`conflict` and the original values are retained. The database migration also adds an
+update guard so legacy upsert writers cannot mutate snapshot content.
+
+Unverified or unsupported-platform rows do not receive a newly assigned `published`
+status. An upsert omits status in that case, preserving any existing value rather than
+overwriting it with an unverified classification.
 
 ### 6. Database Storage
 
@@ -1622,3 +1636,21 @@ When no qualifying posts exist, `sample_size` is `0`, `status` is `insufficient_
 ### Fixture
 
 `fixtures/analytics/product_topic_performance.json` contains synthetic workspace-scoped data and expected product/topic performance responses, including workspace isolation and metric aggregation examples.
+
+### Monitoring persistence ownership
+
+Migration 0029 defines a service-role-only RPC that locks the post and its social
+account, verifies their relationship and workspace, and inserts or compares the
+snapshot in the same transaction. Reassignment must wait for the locks or be
+observed before insertion. PostgreSQL execution and concurrent behavior still
+require validation in a disposable database before deployment.
+
+### Post metric history and comparison
+
+Workspace members can use the post metric history and comparison endpoints documented in
+[the platform contract](platform.md#post-metric-history-and-comparisons). Comparisons reuse
+the account-level baseline calculation and require measured values on both sides. Provider
+errors and historical unknown values are excluded from comparisons.
+Engagement rates require measured likes, comments and shares plus a positive denominator.
+A missing interaction count makes the rate unavailable; individual measured counts remain
+usable. This can exclude YouTube posts when shares are not supplied by the provider.

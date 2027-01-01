@@ -33,10 +33,10 @@ Duplicates:
       alphabetically smallest platform.
 
 Snapshots:
-    * A snapshot is valid when it is a mapping, has a parseable recorded_at,
-      and every metric present is a finite, non-negative int/float
-      (bool, NaN, infinity, negatives, strings, etc. invalidate it).
-      Missing/None metrics are allowed.
+    * Analytics uses successful snapshots with explicit availability metadata,
+      a parseable recorded_at and finite, non-negative measured values.
+      Missing/None metrics are allowed. Historical rows without metadata remain
+      unknown, and provider errors do not displace successful observations.
     * Only the latest valid snapshot per post is used. Ties on recorded_at
       are broken deterministically by the larger metric tuple
       (views, reach, impressions, likes, comments, shares).
@@ -58,8 +58,8 @@ Directly constructed snapshots:
 Engagement rate (per post):
     (likes + comments + shares) / denominator * 100
     denominator = reach if > 0, else impressions if > 0, else views if > 0.
-    Missing likes/comments/shares count as zero. No positive denominator
-    means no rate (the post is excluded).
+    All three interaction counts must be available. Missing counts or no
+    positive denominator mean no rate (the post is excluded).
     The denominator source ("reach", "impressions" or "views") is recorded
     with every rate. The source is chosen once, by precedence; if the
     resulting calculation is not finite, the post is excluded and the next
@@ -102,6 +102,7 @@ from datetime import UTC, datetime, tzinfo
 from typing import Any
 
 # Shared conventions with posting_habits (same package).
+from app.analytics.metric_snapshot import METRIC_FIELDS
 from app.analytics.posting_habits import (
     _dedupe_key,
     _is_published,
@@ -137,15 +138,19 @@ TOP_HOURS_PER_GROUP = 3
 
 @dataclass(frozen=True)
 class MetricSnapshot:
-    """A validated metric snapshot. Missing denominators are None."""
+    """A validated snapshot with explicit availability and provenance."""
 
     recorded_at: datetime  # aware, UTC
     views: float | None
-    likes: float
-    comments: float
-    shares: float
+    likes: float | None
+    comments: float | None
+    shares: float | None
     reach: float | None
     impressions: float | None
+    availability: Mapping[str, str] = field(
+        default_factory=lambda: {name: "available" for name in METRIC_FIELDS}
+    )
+    status: str = "success"
 
 
 @dataclass(frozen=True)
@@ -269,15 +274,39 @@ def parse_metric_snapshot(raw: Any) -> MetricSnapshot | None:
     recorded_at = parse_timestamp(raw.get("recorded_at"))
     if recorded_at is None:
         return None
+    metadata = raw.get("metric_snapshot")
+    if not isinstance(metadata, Mapping):
+        status = "unknown"
+        values = {}
+        availability = {name: "unknown" for name in METRIC_FIELDS}
+    else:
+        status_value = metadata.get("status")
+        status = status_value if isinstance(status_value, str) and status_value in {"success", "provider_error"} else "unknown"
+        raw_values = metadata.get("values")
+        raw_availability = metadata.get("availability")
+        if not isinstance(raw_values, Mapping) or not isinstance(raw_availability, Mapping):
+            return None
+        values = raw_values
+        availability = raw_availability
+
+    def read_metric(name: str) -> float | None:
+        if status != "success":
+            return None
+        if availability.get(name) != "available":
+            return None
+        return _metric_value(values.get(name))
+
     try:
         return MetricSnapshot(
             recorded_at=recorded_at,
-            views=_metric_value(raw.get("views")),
-            likes=_metric_value(raw.get("likes")) or 0.0,
-            comments=_metric_value(raw.get("comments")) or 0.0,
-            shares=_metric_value(raw.get("shares")) or 0.0,
-            reach=_metric_value(raw.get("reach")),
-            impressions=_metric_value(raw.get("impressions")),
+            views=read_metric("views"),
+            likes=read_metric("likes"),
+            comments=read_metric("comments"),
+            shares=read_metric("shares"),
+            reach=read_metric("reach"),
+            impressions=read_metric("impressions"),
+            availability={name: str(availability.get(name, "unknown")) for name in METRIC_FIELDS},
+            status=status,
         )
     except _InvalidMetric:
         return None
@@ -324,15 +353,22 @@ def _snapshot_order(snapshot: MetricSnapshot) -> tuple:
         _low(snapshot.views),
         _low(snapshot.reach),
         _low(snapshot.impressions),
-        snapshot.likes,
-        snapshot.comments,
-        snapshot.shares,
+        _low(snapshot.likes),
+        _low(snapshot.comments),
+        _low(snapshot.shares),
     )
 
 
 def select_latest_snapshot(raw_snapshots: Iterable[Any]) -> MetricSnapshot | None:
-    """Return the latest valid snapshot, or None if there is none."""
-    valid = [s for s in map(parse_metric_snapshot, raw_snapshots or []) if s is not None]
+    """Return the latest successful, structurally valid snapshot for analytics.
+
+    Unknown historical rows and provider errors remain inspectable via the parser
+    but cannot displace a successful observation.
+    """
+    valid = [
+        s for s in map(parse_metric_snapshot, raw_snapshots or [])
+        if s is not None and s.status == "success" and is_valid_metric_snapshot(s)
+    ]
     if not valid:
         return None
     return max(valid, key=_snapshot_order)
@@ -379,12 +415,14 @@ def calculate_engagement_result(snapshot: MetricSnapshot) -> EngagementRate | No
     """
     if not is_valid_metric_snapshot(snapshot):
         return None
+    if any(value is None for value in (snapshot.likes, snapshot.comments, snapshot.shares)):
+        return None
     choice = select_denominator(snapshot)
     if choice is None:
         return None
     source, denominator = choice
     try:
-        engagement = (snapshot.likes or 0.0) + (snapshot.comments or 0.0) + (snapshot.shares or 0.0)
+        engagement = snapshot.likes + snapshot.comments + snapshot.shares
         if not math.isfinite(engagement):
             return None
         rate = engagement / denominator * 100

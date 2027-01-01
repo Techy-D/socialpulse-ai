@@ -516,7 +516,10 @@ INVALID_RESPONSE_VALUES = [
 ]
 
 
-@pytest.mark.parametrize(("name", "value"), INVALID_RESPONSE_VALUES)
+@pytest.mark.parametrize(
+    ("name", "value"), INVALID_RESPONSE_VALUES,
+    ids=[f"invalid-{i}" for i in range(len(INVALID_RESPONSE_VALUES))],
+)
 def test_invalid_response_is_not_written(cache, client, caplog, name, value):
     put(cache, response=make_response(**{name: value}))
 
@@ -730,7 +733,10 @@ def test_row_with_missing_field(supabase_cache, client, caplog, name):
     assert_miss_for_data(supabase_cache, client, caplog, [row])
 
 
-@pytest.mark.parametrize(("name", "value"), INVALID_RESPONSE_VALUES)
+@pytest.mark.parametrize(
+    ("name", "value"), INVALID_RESPONSE_VALUES,
+    ids=[f"invalid-{i}" for i in range(len(INVALID_RESPONSE_VALUES))],
+)
 def test_row_with_invalid_value(supabase_cache, client, caplog, name, value):
     assert_miss_for_data(supabase_cache, client, caplog, [good_row(**{name: value})])
 
