@@ -248,31 +248,6 @@ def _conflict_rank(record: _PostRecord) -> tuple[datetime, str]:
     return (record.published_at, record.platform)
 
 
-def _raw_metrics(candidate: Any) -> frozenset[str]:
-    if isinstance(candidate, Mapping):
-        return frozenset(m for m in METRICS if candidate.get(m) is not None)
-    return frozenset(m for m in METRICS if getattr(candidate, m, None) is not None)
-
-
-def _reported_metrics(
-    candidates: list[Any],
-    selected: MetricSnapshot | None,
-) -> frozenset[str] | None:
-    """Union of raw metrics over every candidate whose parsed snapshot is ``selected``.
-
-    Equivalent snapshots are one reading, so availability does not depend on input
-    order. Returns None (unknown) when ``selected`` is None or nothing matches.
-    """
-    if selected is None:
-        return None
-    matches = [
-        _raw_metrics(candidate)
-        for candidate in candidates
-        if select_latest_snapshot([candidate]) == selected
-    ]
-    return frozenset().union(*matches) if matches else None
-
-
 def _to_post_metrics(record: _PostRecord, tz: tzinfo) -> PostMetrics:
     snapshot = select_latest_snapshot(record.snapshots)
     engagement: EngagementRate | None = None
@@ -293,7 +268,10 @@ def _to_post_metrics(record: _PostRecord, tz: tzinfo) -> PostMetrics:
         snapshot=snapshot,
         engagement=engagement,
         exclusion_reason=reason,
-        reported_metrics=_reported_metrics(record.snapshots, snapshot),
+        reported_metrics=(
+            frozenset(name for name in METRICS if getattr(snapshot, name) is not None)
+            if snapshot is not None else None
+        ),
     )
 
 

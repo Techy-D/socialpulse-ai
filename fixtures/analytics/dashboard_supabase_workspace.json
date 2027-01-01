@@ -25,9 +25,9 @@
       "status": "published",
       "published_at": "2026-03-03T10:00:00+00:00",
       "post_metrics": [
-        {"recorded_at": "2026-03-04T00:00:00+00:00", "views": 1500, "reach": 1000, "impressions": 1200, "likes": 50, "comments": 10, "shares": 5},
-        {"recorded_at": "2026-03-10T00:00:00+00:00", "views": 3000, "reach": 2000, "impressions": 2500, "likes": 100, "comments": 20, "shares": 10},
-        {"recorded_at": "2026-03-12T00:00:00+00:00", "views": 5000, "reach": 4000, "impressions": 4500, "likes": -1, "comments": 0, "shares": 0}
+        {"recorded_at": "2026-03-04T00:00:00+00:00", "views": 1500, "reach": 1000, "impressions": 1200, "likes": 50, "comments": 10, "shares": 5,"metric_snapshot":{"status":"success","values":{"views":1500,"likes":50,"comments":10,"shares":5,"reach":1000,"impressions":1200},"availability":{"views":"available","likes":"available","comments":"available","shares":"available","reach":"available","impressions":"available"}}},
+        {"recorded_at": "2026-03-10T00:00:00+00:00", "views": 3000, "reach": 2000, "impressions": 2500, "likes": 100, "comments": 20, "shares": 10,"metric_snapshot":{"status":"success","values":{"views":3000,"likes":100,"comments":20,"shares":10,"reach":2000,"impressions":2500},"availability":{"views":"available","likes":"available","comments":"available","shares":"available","reach":"available","impressions":"available"}}},
+        {"recorded_at": "2026-03-12T00:00:00+00:00", "views": 5000, "reach": 4000, "impressions": 4500, "likes": -1, "comments": 0, "shares": 0,"metric_snapshot":{"status":"success","values":{"views":5000,"likes":-1,"comments":0,"shares":0,"reach":4000,"impressions":4500},"availability":{"views":"available","likes":"available","comments":"available","shares":"available","reach":"available","impressions":"available"}}}
       ]
     },
     {
@@ -36,7 +36,7 @@
       "status": "published",
       "published_at": "2026-03-04T09:00:00+00:00",
       "post_metrics": [
-        {"recorded_at": "2026-03-12T00:00:00+00:00", "views": 2000, "impressions": 1000, "likes": 60, "comments": 5, "shares": 5}
+        {"recorded_at": "2026-03-12T00:00:00+00:00", "views": 2000, "impressions": 1000, "likes": 60, "comments": 5, "shares": 5,"metric_snapshot":{"status":"success","values":{"views":2000,"likes":60,"comments":5,"shares":5,"reach":null,"impressions":1000},"availability":{"views":"available","likes":"available","comments":"available","shares":"available","reach":"unavailable","impressions":"available"}}}
       ]
     },
     {
@@ -45,7 +45,7 @@
       "status": "published",
       "published_at": "2026-03-04T08:00:00+00:00",
       "post_metrics": [
-        {"recorded_at": "2026-03-05T00:00:00+00:00", "views": 1500, "impressions": 800, "likes": 30, "comments": 5, "shares": 5}
+        {"recorded_at": "2026-03-05T00:00:00+00:00", "views": 1500, "impressions": 800, "likes": 30, "comments": 5, "shares": 5,"metric_snapshot":{"status":"success","values":{"views":1500,"likes":30,"comments":5,"shares":5,"reach":null,"impressions":800},"availability":{"views":"available","likes":"available","comments":"available","shares":"available","reach":"unavailable","impressions":"available"}}}
       ]
     },
     {
@@ -54,7 +54,7 @@
       "status": "published",
       "published_at": "2026-03-10T09:00:00+00:00",
       "post_metrics": [
-        {"recorded_at": "2026-03-11T00:00:00+00:00", "views": 800, "likes": 20, "comments": 0, "shares": 0}
+        {"recorded_at": "2026-03-11T00:00:00+00:00", "views": 800, "likes": 20, "comments": 0, "shares": 0,"metric_snapshot":{"status":"success","values":{"views":800,"likes":20,"comments":0,"shares":0,"reach":null,"impressions":null},"availability":{"views":"available","likes":"available","comments":"available","shares":"available","reach":"unavailable","impressions":"unavailable"}}}
       ]
     },
     {
@@ -63,7 +63,7 @@
       "status": "published",
       "published_at": "2026-03-11T09:00:00+00:00",
       "post_metrics": [
-        {"recorded_at": "2026-03-12T00:00:00+00:00", "views": 600, "reach": 0, "impressions": 500, "likes": 0, "comments": 0, "shares": 0}
+        {"recorded_at": "2026-03-12T00:00:00+00:00", "views": 600, "reach": 0, "impressions": 500, "likes": 0, "comments": 0, "shares": 0,"metric_snapshot":{"status":"success","values":{"views":600,"likes":0,"comments":0,"shares":0,"reach":0,"impressions":500},"availability":{"views":"available","likes":"available","comments":"available","shares":"available","reach":"available","impressions":"available"}}}
       ]
     },
     {
@@ -72,7 +72,7 @@
       "status": "published",
       "published_at": "2026-03-05T09:00:00+00:00",
       "post_metrics": [
-        {"recorded_at": "2026-03-06T00:00:00+00:00", "views": 100, "likes": -5, "comments": 0, "shares": 0}
+        {"recorded_at": "2026-03-06T00:00:00+00:00", "views": 100, "likes": -5, "comments": 0, "shares": 0,"metric_snapshot":{"status":"success","values":{"views":100,"likes":-5,"comments":0,"shares":0,"reach":null,"impressions":null},"availability":{"views":"available","likes":"available","comments":"available","shares":"available","reach":"unavailable","impressions":"unavailable"}}}
       ]
     },
     {
@@ -102,7 +102,7 @@
       "status": "draft",
       "published_at": "2026-03-08T09:00:00+00:00",
       "post_metrics": [
-        {"recorded_at": "2026-03-09T00:00:00+00:00", "views": 777, "likes": 7, "comments": 0, "shares": 0}
+        {"recorded_at": "2026-03-09T00:00:00+00:00", "views": 777, "likes": 7, "comments": 0, "shares": 0,"metric_snapshot":{"status":"success","values":{"views":777,"likes":7,"comments":0,"shares":0,"reach":null,"impressions":null},"availability":{"views":"available","likes":"available","comments":"available","shares":"available","reach":"unavailable","impressions":"unavailable"}}}
       ]
     },
     {
@@ -111,7 +111,7 @@
       "status": "published",
       "published_at": null,
       "post_metrics": [
-        {"recorded_at": "2026-03-09T00:00:00+00:00", "views": 888, "likes": 8, "comments": 0, "shares": 0}
+        {"recorded_at": "2026-03-09T00:00:00+00:00", "views": 888, "likes": 8, "comments": 0, "shares": 0,"metric_snapshot":{"status":"success","values":{"views":888,"likes":8,"comments":0,"shares":0,"reach":null,"impressions":null},"availability":{"views":"available","likes":"available","comments":"available","shares":"available","reach":"unavailable","impressions":"unavailable"}}}
       ]
     },
     {
@@ -120,7 +120,7 @@
       "status": "published",
       "published_at": "2026-02-20T09:00:00+00:00",
       "post_metrics": [
-        {"recorded_at": "2026-02-21T00:00:00+00:00", "views": 500, "likes": 5, "comments": 0, "shares": 0}
+        {"recorded_at": "2026-02-21T00:00:00+00:00", "views": 500, "likes": 5, "comments": 0, "shares": 0,"metric_snapshot":{"status":"success","values":{"views":500,"likes":5,"comments":0,"shares":0,"reach":null,"impressions":null},"availability":{"views":"available","likes":"available","comments":"available","shares":"available","reach":"unavailable","impressions":"unavailable"}}}
       ]
     },
     {
@@ -129,7 +129,7 @@
       "status": "published",
       "published_at": "2026-03-20T09:00:00+00:00",
       "post_metrics": [
-        {"recorded_at": "2026-03-21T00:00:00+00:00", "views": 400, "likes": 4, "comments": 0, "shares": 0}
+        {"recorded_at": "2026-03-21T00:00:00+00:00", "views": 400, "likes": 4, "comments": 0, "shares": 0,"metric_snapshot":{"status":"success","values":{"views":400,"likes":4,"comments":0,"shares":0,"reach":null,"impressions":null},"availability":{"views":"available","likes":"available","comments":"available","shares":"available","reach":"unavailable","impressions":"unavailable"}}}
       ]
     },
     {
@@ -138,7 +138,7 @@
       "status": "published",
       "published_at": "2026-03-05T06:00:00+00:00",
       "post_metrics": [
-        {"recorded_at": "2026-03-06T00:00:00+00:00", "impressions": 400, "likes": 20, "comments": 4, "shares": 4}
+        {"recorded_at": "2026-03-06T00:00:00+00:00", "impressions": 400, "likes": 20, "comments": 4, "shares": 4,"metric_snapshot":{"status":"success","values":{"views":null,"likes":20,"comments":4,"shares":4,"reach":null,"impressions":400},"availability":{"views":"unavailable","likes":"available","comments":"available","shares":"available","reach":"unavailable","impressions":"available"}}}
       ]
     },
     {
@@ -147,7 +147,7 @@
       "status": "published",
       "published_at": "2026-03-12T06:00:00+00:00",
       "post_metrics": [
-        {"recorded_at": "2026-03-13T00:00:00+00:00", "reach": 500, "impressions": 900, "likes": 25, "comments": 15, "shares": 10}
+        {"recorded_at": "2026-03-13T00:00:00+00:00", "reach": 500, "impressions": 900, "likes": 25, "comments": 15, "shares": 10,"metric_snapshot":{"status":"success","values":{"views":null,"likes":25,"comments":15,"shares":10,"reach":500,"impressions":900},"availability":{"views":"unavailable","likes":"available","comments":"available","shares":"available","reach":"available","impressions":"available"}}}
       ]
     },
     {
@@ -163,7 +163,7 @@
       "status": "published",
       "published_at": "2026-03-04T10:00:00+00:00",
       "post_metrics": [
-        {"recorded_at": "2026-03-05T00:00:00+00:00", "views": 999999, "reach": 888888, "impressions": 777777, "likes": 1000, "comments": 100, "shares": 10}
+        {"recorded_at": "2026-03-05T00:00:00+00:00", "views": 999999, "reach": 888888, "impressions": 777777, "likes": 1000, "comments": 100, "shares": 10,"metric_snapshot":{"status":"success","values":{"views":999999,"likes":1000,"comments":100,"shares":10,"reach":888888,"impressions":777777},"availability":{"views":"available","likes":"available","comments":"available","shares":"available","reach":"available","impressions":"available"}}}
       ]
     }
   ]

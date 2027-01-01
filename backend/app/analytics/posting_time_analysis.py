@@ -33,10 +33,10 @@ Duplicates:
       alphabetically smallest platform.
 
 Snapshots:
-    * A snapshot is valid when it is a mapping, has a parseable recorded_at,
-      and every metric present is a finite, non-negative int/float
-      (bool, NaN, infinity, negatives, strings, etc. invalidate it).
-      Missing/None metrics are allowed.
+    * Analytics uses successful snapshots with explicit availability metadata,
+      a parseable recorded_at and finite, non-negative measured values.
+      Missing/None metrics are allowed. Historical rows without metadata remain
+      unknown, and provider errors do not displace successful observations.
     * Only the latest valid snapshot per post is used. Ties on recorded_at
       are broken deterministically by the larger metric tuple
       (views, reach, impressions, likes, comments, shares).
@@ -284,8 +284,10 @@ def parse_metric_snapshot(raw: Any) -> MetricSnapshot | None:
         status = status_value if isinstance(status_value, str) and status_value in {"success", "provider_error"} else "unknown"
         raw_values = metadata.get("values")
         raw_availability = metadata.get("availability")
-        values = raw_values if isinstance(raw_values, Mapping) else {}
-        availability = raw_availability if isinstance(raw_availability, Mapping) else {}
+        if not isinstance(raw_values, Mapping) or not isinstance(raw_availability, Mapping):
+            return None
+        values = raw_values
+        availability = raw_availability
 
     def read_metric(name: str) -> float | None:
         if status != "success":
@@ -358,8 +360,15 @@ def _snapshot_order(snapshot: MetricSnapshot) -> tuple:
 
 
 def select_latest_snapshot(raw_snapshots: Iterable[Any]) -> MetricSnapshot | None:
-    """Return the latest valid snapshot, or None if there is none."""
-    valid = [s for s in map(parse_metric_snapshot, raw_snapshots or []) if s is not None]
+    """Return the latest successful, structurally valid snapshot for analytics.
+
+    Unknown historical rows and provider errors remain inspectable via the parser
+    but cannot displace a successful observation.
+    """
+    valid = [
+        s for s in map(parse_metric_snapshot, raw_snapshots or [])
+        if s is not None and s.status == "success" and is_valid_metric_snapshot(s)
+    ]
     if not valid:
         return None
     return max(valid, key=_snapshot_order)

@@ -13,6 +13,7 @@ import httpx
 import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
+from metric_fixture_helpers import measured_snapshot
 from postgrest.exceptions import APIError
 
 from app.analytics.dashboard_overview import (
@@ -256,7 +257,7 @@ def make_post(post_id, account_id, published_at, snapshots, status="published"):
 
 
 def snapshot(recorded_at, **metrics):
-    return {"recorded_at": recorded_at, **metrics}
+    return measured_snapshot({"recorded_at": recorded_at, **metrics})
 
 
 # --------------------------------------------------------------------------
@@ -1350,7 +1351,7 @@ class TestMetricAvailability:
         assert instagram["totals"]["comments"] == {"total": 10, "reporting_posts": 2}
         assert instagram["totals"]["shares"] == {"total": 0, "reporting_posts": 1}
 
-    def test_missing_interactions_still_count_as_zero_for_engagement(self, client, monkeypatch):
+    def test_missing_interactions_do_not_count_as_zero_for_engagement(self, client, monkeypatch):
         instagram = _instagram_overview(
             client,
             monkeypatch,
@@ -1361,8 +1362,8 @@ class TestMetricAvailability:
         )
 
         groups = groups_by_source(instagram["engagement"]["groups"])
-        assert groups["reach"]["analyzed_posts"] == 2
-        assert groups["reach"]["average_engagement_rate"] == pytest.approx(5.0)
+        assert groups["reach"]["analyzed_posts"] == 1
+        assert groups["reach"]["average_engagement_rate"] == pytest.approx(0.0)
 
     def test_metric_reported_by_no_snapshot_has_null_total(self, client, monkeypatch):
         instagram = _instagram_overview(
@@ -1404,8 +1405,8 @@ def _duplicate_rows(first: dict, second: dict) -> list[dict]:
 
 
 class TestEquivalentDuplicateSnapshots:
-    # Both snapshots parse identically (missing likes become 0.0 for engagement);
-    # availability is merged across them, so input order must not matter.
+    # Equal-time snapshots prefer the measured zero over a missing value,
+    # independently of input order.
     zero_likes = snapshot("2026-03-03T00:00:00+00:00", views=100, likes=0, comments=0, shares=0)
     missing_likes = snapshot("2026-03-03T00:00:00+00:00", views=100, comments=0, shares=0)
 
